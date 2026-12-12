@@ -1,0 +1,10 @@
+{
+  "attributes": {
+    "category": "Headphones",
+    "color": "black",
+    "brand": null,
+    "distinctive_features": "cracked hinge"
+  },
+  "suggested_is_sensitive": false,
+  "suggested_has_sensitive_info": null
+}

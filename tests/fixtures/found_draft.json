@@ -1,0 +1,19 @@
+{
+  "report_id": "7933c22e-ee3d-4efb-bb09-1afd41da900e",
+  "revision_id": "7b27e82b-9f83-4d07-b06a-ea1eb20561e0",
+  "edit_version": 3,
+  "editable": {
+    "kind": "FOUND",
+    "description": "Dark bag with a patch",
+    "event_at": "2026-11-11T15:30:00+03:00",
+    "event_location": "Main hall",
+    "finder_info": "Synthetic finder",
+    "attributes": {
+      "category": "bag",
+      "color": null,
+      "brand": "Human correction",
+      "distinctive_features": null
+    }
+  },
+  "cleared_attributes": ["color"]
+}

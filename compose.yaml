@@ -1,0 +1,26 @@
+services:
+  db:
+    image: pgvector/pgvector:1.0.0-pg18-bookworm@sha256:a4ef0e037c156e06c65a59e5633ef42cb70bf7c4008a48b2d36ebad76aa34784
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?required}
+      POSTGRES_USER: ${POSTGRES_USER:?required}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=scram-sha-256
+    command: [postgres, -c, password_encryption=scram-sha-256, -c, hba_file=/etc/loc_hba.conf, -c, log_parameter_max_length_on_error=0]
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - campus_data:/var/lib/postgresql
+      - ./pg_hba.conf:/etc/loc_hba.conf:ro
+      - ./backend/database/migrations:/migrations:ro
+    networks: [database]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+networks:
+  database:
+    driver: bridge
+volumes:
+  campus_data:

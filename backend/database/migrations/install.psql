@@ -1,0 +1,19 @@
+\set ON_ERROR_STOP on
+\getenv app_password APP_DB_PASSWORD
+\getenv worker_password WORKER_DB_PASSWORD
+\getenv context_key CONTEXT_KEY
+begin;
+set local log_statement = 'none';
+set local log_min_error_statement = 'panic';
+set local password_encryption = 'scram-sha-256';
+create role loc_admin nologin;
+revoke all on database :"DBNAME" from public;
+revoke all on schema public from public;
+grant create, connect on database :"DBNAME" to loc_admin;
+grant usage on schema public to loc_admin;
+\ir 001_schema.sql
+\ir 002_security.sql
+\ir 003_triggers.sql
+\ir 004_audit.sql
+\ir 005_draft_intake.sql
+commit;
