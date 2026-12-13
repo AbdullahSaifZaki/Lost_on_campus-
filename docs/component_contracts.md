@@ -13,29 +13,21 @@ flowchart LR
     V --> R[Editable review] --> E([END])
 ```
 
-## Installing one component at a time
+## Application wiring
 
-FastAPI constructs one `ReportWorkflow` during lifespan startup. Supply bound callables to [create_app](../backend/main.py). Each can be omitted independently. The default application has no test doubles and makes no provider calls. A missing validator blocks approval. A missing extractor or normalizer permits manual entry.
+The [FastAPI application](../backend/main.py) builds a report workflow at startup.
+It uses the shared normalizer and validator with the provisional `draft-1` vocabulary.
+Manual review and validation work without provider credentials.
 
-The following wiring is for the team modules once available. Keep client creation, prompts, model names and private storage outside the graph. Bind any required SDK client and provider settings at startup, leaving the signatures below.
+To enable extraction, set both `OPENAI_API_KEY` and an explicitly chosen
+`EXTRACTOR_MODEL` in the server environment before startup. Leaving either blank
+disables provider calls. The application opens one client per lifespan and closes
+it on shutdown. Without additional adapters, only officer-cleared descriptions
+are eligible. Private photos require a storage adapter and clearance as described below.
 
-```python
-from backend.main import create_app
-from backend.services.reports import ReportAdapters
-from backend.workflow.graph import WorkflowNodes
-from backend.workflow.extractor import extract_item      # Nehir
-from backend.workflow.normalizer import normalize_item  # Nehir
-from backend.workflow.validator import validate_report  # Bora
-
-app = create_app(
-    WorkflowNodes(
-        extract_item=extract_item,
-        normalize_item=normalize_item,
-        validate_report=validate_report,
-    ),
-    adapters=ReportAdapters(),  # see clearance and storage below
-)
-```
+Passing `create_app(nodes=WorkflowNodes(...), adapters=ReportAdapters(...))`
+replaces the default nodes entirely. An omitted validator blocks approval.
+An omitted extractor or normalizer permits manual entry.
 
 ### Python entry points
 
