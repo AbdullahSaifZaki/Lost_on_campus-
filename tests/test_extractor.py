@@ -23,6 +23,7 @@ from backend.schemas import (
     ExtractionResult,
     SavedDraft,
 )
+from backend.workflow import extractor as extractor_module
 from backend.workflow.extractor import (
     DEFAULT_MODEL,
     ExtractorSettings,
@@ -366,6 +367,75 @@ class ClientSetupTests(unittest.IsolatedAsyncioTestCase):
             node = extractor_from_env()
         self.assertTrue(inspect.iscoroutinefunction(node))
         WorkflowNodes(extract_item=node)  # mounts without an adapter
+
+
+class ContractEntryPointTests(unittest.IsolatedAsyncioTestCase):
+    """``from backend.workflow.extractor import extract_item`` works as the contract wires it."""
+
+    def setUp(self):
+        extractor_module._shared_extractor = None
+        self.addCleanup(setattr, extractor_module, "_shared_extractor", None)
+        self.evidence = ExtractionInput(description="Black headphones with a cracked hinge")
+        self.success = ExtractionResult.model_validate(fixture("extraction_success"))
+
+    def without_key(self):
+        env = {k: v for k, v in os.environ.items() if k != "OPENAI_API_KEY"}
+        return mock.patch.dict(os.environ, env, clear=True)
+
+    def stubbed_factory(self, client):
+        return mock.patch.object(
+            extractor_module,
+            "extractor_from_env",
+            mock.Mock(side_effect=lambda: make_extract_item(client)),
+        )
+
+    def test_documented_import_has_the_contract_signature(self):
+        from backend.workflow.extractor import extract_item
+
+        self.assertTrue(inspect.iscoroutinefunction(extract_item))
+        params = inspect.signature(extract_item).parameters
+        self.assertEqual(list(params), ["evidence", "max_output_tokens"])
+        self.assertIs(params["max_output_tokens"].kind, inspect.Parameter.KEYWORD_ONLY)
+
+    async def test_missing_key_returns_unavailable_and_is_not_cached(self):
+        with self.without_key():
+            result = await extractor_module.extract_item(
+                self.evidence, max_output_tokens=MAX_TOKENS
+            )
+        self.assertEqual(result, ExtractionError(code="unavailable"))
+        self.assertIsNone(extractor_module._shared_extractor)
+
+    async def test_no_input_needs_no_client(self):
+        with self.without_key(), mock.patch.object(extractor_module, "extractor_from_env") as factory:
+            result = await extractor_module.extract_item(
+                ExtractionInput(), max_output_tokens=MAX_TOKENS
+            )
+        self.assertEqual(result, ExtractionError(code="no_input"))
+        factory.assert_not_called()
+
+    async def test_client_is_created_once_and_reused(self):
+        client = stub_client(self.success)
+        with self.stubbed_factory(client) as factory:
+            for _ in range(2):
+                result = await extractor_module.extract_item(
+                    self.evidence, max_output_tokens=MAX_TOKENS
+                )
+                self.assertEqual(result, self.success)
+        factory.assert_called_once_with()
+        self.assertEqual(len(client.responses.calls), 2)
+
+    async def test_contract_wiring_runs_in_the_graph(self):
+        client = stub_client(self.success)
+        draft = SavedDraft.model_validate(fixture("lost_draft"))
+        workflow = ReportWorkflow(
+            WorkflowNodes(extract_item=extractor_module.extract_item),
+            WorkflowSettings(retry_delay=0),
+        )
+        with self.stubbed_factory(client):
+            review = await workflow.ainvoke(draft, evidence=self.evidence)
+        self.assertEqual(len(client.responses.calls), 1)
+        # Extraction succeeded; only the (not yet installed) Normalizer is missing.
+        self.assertEqual(review.processing_error.code, "normalization_unavailable")
 
 
 LIVE = os.environ.get("LOC_LIVE_OPENAI") == "1" and bool(os.environ.get("OPENAI_API_KEY"))

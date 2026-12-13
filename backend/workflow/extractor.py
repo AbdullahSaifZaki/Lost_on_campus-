@@ -1,8 +1,10 @@
 """Extractor node: permitted evidence -> raw item attributes and sensitivity suggestions.
 
 Contract: docs/component_contracts.md ("Nehir · extraction and normalization").
-The OpenAI client and settings are bound once at startup with ``make_extract_item``;
-the graph only sees ``extract_item(evidence, *, max_output_tokens=...)``.
+Wire the node as the contract shows: ``from backend.workflow.extractor import
+extract_item``. It creates its OpenAI client from the environment on first use.
+``extractor_from_env()`` builds the same node eagerly (fails at startup without a key),
+and ``make_extract_item(client, settings)`` binds any client, e.g. a test stub.
 
 Privacy: the payload is built only from ``ExtractionInput`` (permitted description and
 an already-cleared image). Nothing here logs evidence, prompts or provider output.
@@ -78,8 +80,9 @@ def create_openai_client(
 
 
 def extractor_from_env() -> "ExtractItem":
-    """Startup helper for ``create_app(WorkflowNodes(extract_item=extractor_from_env()))``.
-    Fails fast at startup, not per request, when the API key is missing."""
+    """Eager alternative to the module-level ``extract_item``:
+    ``WorkflowNodes(extract_item=extractor_from_env())`` fails at startup, not per
+    request, when the API key is missing."""
     settings = ExtractorSettings.from_env()
     return make_extract_item(create_openai_client(settings), settings)
 
@@ -148,6 +151,30 @@ def make_extract_item(
         return read_response(response)
 
     return extract_item
+
+
+# --- Contract entry point ---------------------------------------------------------
+# docs/component_contracts.md wires the node with
+# ``from backend.workflow.extractor import extract_item``. Importing needs no API key:
+# the shared client is created from the environment on the first call that has
+# evidence, then reused for the life of the process.
+
+_shared_extractor: ExtractItem | None = None
+
+
+async def extract_item(evidence: ExtractionInput, *, max_output_tokens: int) -> Extraction:
+    """The graph's Extractor node with the client from ``OPENAI_API_KEY`` and
+    ``EXTRACTOR_MODEL``. A missing key returns ``unavailable`` so the draft stays open
+    for manual entry; it is retried on the next call rather than cached."""
+    global _shared_extractor
+    if _shared_extractor is None:
+        if not has_evidence(evidence):
+            return ExtractionError(code="no_input")
+        try:
+            _shared_extractor = extractor_from_env()
+        except openai.OpenAIError:
+            return ExtractionError(code="unavailable")
+    return await _shared_extractor(evidence, max_output_tokens=max_output_tokens)
 
 
 # --- Failure mapping --------------------------------------------------------------
