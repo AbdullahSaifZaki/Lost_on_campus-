@@ -66,6 +66,10 @@ _METADATA = re.compile(
 )
 _CLAUSE_END = re.compile(r"[,;|\n!?]|\s[-–—]\s|(?<!\b[A-ZÇĞİÖŞÜ])\.(?=\s|$)")
 
+# NFKC preserves several dash and minus signs. Match them in numeric runs
+# without rewriting punctuation in the item description or model name.
+_DASH = r"\-\u2010-\u2015\u2043\u2212\u2e3a\u2e3b"
+
 # Match whole values before splitting or shortening the output, including
 # international numbers, grouped card digits and unlabelled document numbers.
 _PRIVATE_VALUE = re.compile(
@@ -79,7 +83,10 @@ _PRIVATE_VALUE = re.compile(
     r"|\btr\d{2}(?:[ -]?\d){22}\b"
     r"|\b[a-z]{1,5}[-_]?\d{4,}\b"
     r"|(?:\b(?:call(?: me)?|phone(?: number)?|tel|telefon(?: numarası)?)[: ]+)?"
-    r"(?:\+\s*)?\(?\d(?:[\s().+-]*\d){5,}",
+    # Keep a short model suffix before an international phone or grouped card.
+    rf"(?:(?P<model>(?:(?<=[a-z])|(?<=[a-z][{_DASH}]))\d{{1,3}})\s+"
+    rf"(?=\+|\d{{4}}(?:[\s{_DASH}]*\d{{4}}){{3}}))?"
+    rf"(?:\+\s*)?\(?\d(?:[\s().+{_DASH}]*\d){{5,}}",
     re.IGNORECASE,
 )
 
@@ -97,8 +104,15 @@ _ITEM_WORDS = frozenset(
     "air max pro galaxy balance north face packard pavilion surface airpods "
     "sony nike apple samsung microsoft".split()
 )
-_WORD = re.compile(r"\b[^\W\d_]+(?:[-'’][^\W\d_]+)*\b(?!-\d)")
+_WORD = re.compile(rf"\b[^\W\d_]+(?:[-\u2010'’][^\W\d_]+)*\b(?![{_DASH}]\d)")
 _POSSESSIVE = re.compile(r"['’](?:s|n?[ıiuü]n)$", re.IGNORECASE)
+# Capitalization alone would also match brands such as Ray-Ban. Restrict
+# standalone compounds to a small set of common Turkish and English given names.
+_COMPOUND_NAME = re.compile(
+    r"(?:Ahmet|Ali|Ayşe|Elif|Emre|Fatma|Mehmet|Özge|Zeynep|"
+    r"Alice|Anne|David|Emma|Jane|John|Mary|Michael|Sarah)"
+    r"[-\u2010][A-ZÇĞİÖŞÜ][^\W\d_]+"
+)
 
 
 def _without_names(text: str) -> str:
@@ -114,13 +128,15 @@ def _without_names(text: str) -> str:
         # A color after a likely first name may be a surname.
         if not adjacent and token.lower() in _COLORS:
             continue
-        if not adjacent:
+        compound = _COMPOUND_NAME.fullmatch(token)
+        # A complete name in a separate clause need not absorb the brand before it.
+        if not adjacent or (compound and gap == "\n"):
             if count >= 2:
                 pieces.append(text[kept:start])
                 kept = end
             start, count = word.start(), 0
         end = word.end()
-        count += 2 if _POSSESSIVE.search(token) else 1
+        count += 2 if _POSSESSIVE.search(token) or compound else 1
     if count >= 2:
         pieces.append(text[kept:start])
         kept = end
@@ -134,7 +150,7 @@ def _safe_value(value: str | None) -> str | None:
     text = unicodedata.normalize("NFKC", value)
     if any(unicodedata.category(c).startswith("C") and not c.isspace() for c in text):
         return None
-    text = _PRIVATE_VALUE.sub(" ", text)
+    text = _PRIVATE_VALUE.sub(r"\g<model> ", text)
     if "@" in text:
         return None
     clauses = []
@@ -143,9 +159,9 @@ def _safe_value(value: str | None) -> str | None:
         if marker:
             clause = clause[:marker.start()]
         if clause.strip():
-            clauses.append(clause)
+            clauses.append(clause.strip())
     # Join wrapped names before checking capitalization.
-    safe = " ".join(_without_names(" ".join(clauses)).split()).strip(" :-–—()[]")
+    safe = " ".join(_without_names("\n".join(clauses)).split()).strip(" :-–—()[]")
     if not any(c.isalnum() or unicodedata.category(c) == "So" for c in safe):
         return None
     if all(

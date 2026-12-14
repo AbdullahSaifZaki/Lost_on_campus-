@@ -113,6 +113,73 @@ class TextTests(unittest.TestCase):
                     attrs = EMPTY.model_copy(update={field: private})
                     self.assertIsNone(embedding_text(None, attrs))
 
+    def test_unicode_phone_and_card_separators_in_every_field(self):
+        for separator in (
+            "-", "\u2010", "\u2011", "\u2012", "\u2013", "\u2014", "\u2015",
+            "\u2043", "\u2212", "\u2e3a", "\u2e3b", "\ufe63", "\uff0d",
+            "\u00a0", "\u2007", "\u2009",
+            "\u202f", "\u3000", "\u202f\u2013\u00a0",
+        ):
+            for groups in (("+1", "202", "555", "0148"), ("4242",) * 4):
+                private = separator.join(groups)
+                with self.subTest(separator=ascii(separator), groups=groups):
+                    self.assertIsNone(embedding_text(private, EMPTY))
+                    for field in ItemAttributes.model_fields:
+                        attrs = EMPTY.model_copy(update={field: private})
+                        self.assertIsNone(embedding_text(None, attrs))
+
+    def test_mixed_unicode_numbers_leave_item_details_in_every_field(self):
+        numbers = "+１‑２０２−５５５–０１４８, 4242–4242—4242\u20074242"
+        for field, detail in (
+            ("description", "mavi çanta 🌸"),
+            ("category", "headphones"),
+            ("color", "blue"),
+            ("brand", "Sony"),
+            ("distinctive_features", "WH-1000XM5 kırık menteşe"),
+        ):
+            value = f"{detail} {numbers} red patch"
+            with self.subTest(field=field):
+                if field == "description":
+                    result = embedding_text(value, EMPTY)
+                else:
+                    attrs = EMPTY.model_copy(update={field: value})
+                    result = embedding_text(None, attrs)
+                self.assertEqual(result, f"{field}: {detail} red patch")
+        self.assertIsNone(embedding_text(numbers, EMPTY))
+
+    def test_recognizable_hyphenated_names_are_removed(self):
+        self.assertIsNone(embedding_text("Anne-Marie\nSmith", EMPTY))
+        for name in ("Ayşe-Yılmaz", "Elif‑Şahin", "Anne-Marie", "John‐Smith"):
+            with self.subTest(name=name):
+                self.assertIsNone(embedding_text(name, EMPTY))
+                attrs = EMPTY.model_copy(update={"brand": f"Acme, {name}"})
+                self.assertEqual(
+                    embedding_text(f"blue bag {name} red patch", attrs),
+                    "description: blue bag red patch\nbrand: Acme",
+                )
+
+    def test_hyphenated_products_and_model_punctuation_are_preserved(self):
+        for detail in (
+            "Ray-Ban", "Hewlett-Packard", "Faber-Castell", "USB-C",
+            "T-shirt", "Sony WH-1000XM5", "Acme WH‐1000XM5", "blue–green",
+            "A−17 sticker", "lens 18–55 mm", "Wi-Fi", "X-Pro3",
+        ):
+            with self.subTest(detail=detail):
+                attrs = EMPTY.model_copy(update={"brand": detail})
+                self.assertEqual(
+                    embedding_text(f"{detail}, +1‑202‑555‑0148", attrs),
+                    f"description: {detail}\nbrand: {detail}",
+                )
+
+    def test_model_suffix_before_a_phone_or_card_is_preserved(self):
+        for model in ("Sony WH-1000XM5", "Samsung Galaxy S24", "A−17"):
+            for private in ("+1‑202‑555‑0148", "4242–4242–4242–4242"):
+                with self.subTest(model=model, private=private):
+                    self.assertEqual(
+                        embedding_text(f"{model} {private}", EMPTY),
+                        f"description: {model}",
+                    )
+
     def test_multiple_identifiers_are_removed_without_losing_item_details(self):
         attrs = ItemAttributes(
             category="bag", color="blue", brand="The North Face, owner: Alice Morgan",
