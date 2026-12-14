@@ -91,6 +91,8 @@ Require nonblank description, event location and an aware event time. Require fi
 
 Run matching separately on an authorized officer request. The database function `campus.rank_candidates` reads only current eligible vectors. Return `[]` for no candidates. The existing provisional database settings use `text-embedding-3-small`, 1536 dimensions, cosine similarity of at least 0.70 and at most 20 results. Jobs move from `PENDING` to `READY` or `FAILED`. Use `claim_token`, `claim_expires_at`, `attempt_count`, `next_attempt_at` and `error_code` through `claim_embedding` and `finish_embedding`. Confirm model and vocabulary choices before switching on providers.
 
+[Migration 006](../backend/database/migrations/006_embedding_provider_permanent.sql) adds `PROVIDER_PERMANENT` for non-retryable provider failures. New installations include it. For databases through 005, run it once as the database administrator with `psql -X -1 -v ON_ERROR_STOP=1 -f backend/database/migrations/006_embedding_provider_permanent.sql` against the target database. `finish_embedding` marks the job `FAILED` immediately. Only `TIMEOUT` and `PROVIDER` retry, up to five total claims.
+
 ## Clearance and storage
 
 `ReportAdapters` accepts trusted functions only. No request can set sensitivity, pass a private key or provide a pre-cleared payload.
@@ -99,6 +101,8 @@ Run matching separately on an authorized officer request. The database function 
 - `async resolve_photo(actor_id: UUID, photo_id: UUID) -> PrivatePhoto` verifies ownership of a private upload and returns stable metadata for retries. Validate file contents in storage. Return `blob_key: str`, `mime_type` and `size_bytes: int`. The API accepts only the opaque photo ID and rejects one if storage is unavailable.
 - `async read_photo(blob_key: str) -> bytes` reads a private image after both revision and photo have been cleared. Optional read failures allow text-only review. Classification and human edits increment the version.
 - `embedding_text(description: str | None, attributes: ItemAttributes) -> str | None` is a synchronous, local privacy filter and formatter. Remove contacts and sensitive identifiers before returning up to 8000 characters. Never send raw input to an embedding provider here. With no safe text or no adapter, approval still queues one job with null input. Claiming that job records `NO_SAFE_INPUT`. A failing or invalid adapter blocks the transaction.
+
+Use synthetic or consented, redacted data for development and testing. Local rules can miss names, especially unlabeled, lowercase or unusually formatted names. Withhold any text that cannot be cleared for the provider.
 
 ## Review and approval
 

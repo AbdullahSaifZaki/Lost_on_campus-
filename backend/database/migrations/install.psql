@@ -16,4 +16,5 @@ grant usage on schema public to loc_admin;
 \ir 003_triggers.sql
 \ir 004_audit.sql
 \ir 005_draft_intake.sql
+\ir 006_embedding_provider_permanent.sql
 commit;
