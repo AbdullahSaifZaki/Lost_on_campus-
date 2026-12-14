@@ -1,0 +1,45 @@
+{
+  "vocabulary_version": "draft-1",
+  "cases": [
+    {
+      "name": "known_alias",
+      "raw": {
+        "category": " Headset ",
+        "color": "Navy  Blue",
+        "brand": " Sony ",
+        "distinctive_features": " A-17 sticker, cracked hinge "
+      },
+      "first_run": {
+        "attributes": {
+          "category": "headphones",
+          "color": "blue",
+          "brand": "Sony",
+          "distinctive_features": "A-17 sticker, cracked hinge"
+        },
+        "flags": []
+      }
+    },
+    {
+      "name": "unknown_values",
+      "raw": {
+        "category": "Unlisted item",
+        "color": "unsure",
+        "brand": null,
+        "distinctive_features": "   "
+      },
+      "first_run": {
+        "attributes": {
+          "category": null,
+          "color": null,
+          "brand": null,
+          "distinctive_features": null
+        },
+        "flags": [
+          {"field": "category", "reason": "unknown", "original_value": "Unlisted item"},
+          {"field": "color", "reason": "unknown", "original_value": "unsure"}
+        ]
+      }
+    }
+  ],
+  "repeat_rule": "Normalizing first_run.attributes again returns the same attributes and no flags."
+}
