@@ -265,8 +265,22 @@ class ReportsTests(unittest.TestCase):
         self.validator.side_effect = validate
         self.assertEqual(self.approve(review).status_code, 200)
 
-    def test_manual_null_survives_retry_and_no_node_is_installed_by_default(self):
-        with TestClient(create_app()) as client:
+    def test_default_app_requires_correction_before_manual_approval(self):
+        with (
+            patch.dict(os.environ, OPENAI_API_KEY="", EXTRACTOR_MODEL=""),
+            TestClient(create_app()) as client,
+            patch.object(self, "client", client),
+        ):
+            review = self.create(event_location=None).json()
+            self.assertFalse(review["can_approve"])
+            self.assertEqual(review["issues"][0]["field"], "event_location")
+            self.assertEqual(self.approve(review).status_code, 422)
+            saved = self.save(review, event_location="Library").json()
+            self.assertTrue(saved["can_approve"])
+            self.assertEqual(self.approve(saved).status_code, 200)
+
+    def test_manual_null_survives_retry_and_empty_nodes_block_approval(self):
+        with TestClient(create_app(WorkflowNodes())) as client:
             review = self.create().json()
             attrs = {**review["editable"]["attributes"], "color": None}
             saved = self.save(review, attributes=attrs).json()

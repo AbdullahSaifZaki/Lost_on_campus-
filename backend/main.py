@@ -1,7 +1,8 @@
-"""FastAPI composition root. Supply real components here as they become available."""
+"""FastAPI composition root for report intake and review."""
 
+import os
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Annotated, cast, get_args
 from uuid import UUID
 
@@ -30,7 +31,31 @@ from backend.services.reports import (
     ReportAdapters,
     Reports,
 )
+from backend.workflow.extractor import (
+    ExtractorSettings,
+    create_openai_client,
+    make_extract_item,
+)
 from backend.workflow.graph import ReportWorkflow, WorkflowNodes
+from backend.workflow.normalizer import normalize_item
+from backend.workflow.validator import validate_report
+
+
+async def _default_nodes(stack: AsyncExitStack) -> WorkflowNodes:
+    # Require an explicit model choice before sending any permitted evidence.
+    extract = None
+    if (
+        os.getenv("EXTRACTOR_MODEL", "").strip()
+        and os.getenv("OPENAI_API_KEY", "").strip()
+    ):
+        settings = ExtractorSettings.from_env()
+        client = await stack.enter_async_context(create_openai_client(settings))
+        extract = make_extract_item(client, settings)
+    return WorkflowNodes(
+        extract_item=extract,
+        normalize_item=normalize_item,
+        validate_report=validate_report,
+    )
 
 
 def _issues(issues: list[FieldIssue]) -> JSONResponse:
@@ -87,9 +112,11 @@ def create_app(
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        workflow = ReportWorkflow(nodes or WorkflowNodes(), settings)
-        app.state.reports = Reports(workflow, adapters or ReportAdapters())
-        yield
+        async with AsyncExitStack() as stack:
+            active_nodes = nodes if nodes is not None else await _default_nodes(stack)
+            workflow = ReportWorkflow(active_nodes, settings)
+            app.state.reports = Reports(workflow, adapters or ReportAdapters())
+            yield
 
     api = FastAPI(
         title="Lost on Campus",
