@@ -174,10 +174,19 @@ def _safe_value(value: str | None) -> str | None:
 def embedding_text(description: str | None, attributes: ItemAttributes) -> str | None:
     """Filter locally before limiting the exact payload signed and hashed at approval.
 
-    Name recognition is heuristic. Unlabelled single names, lowercase names and
-    unfamiliar scripts may pass through. Capitalized product names may be lost.
-    Use local entity recognition or human clearance if stronger guarantees are
-    required. Never fall back to the original field after filtering.
+    This local, rule-based filter is approved for the current prototype only.
+    Use synthetic data for development and testing unless the people involved
+    have consented to that use and the data has been redacted.
+
+    The filter cannot guarantee detection of all personally identifiable
+    information (PII). It can miss unlabeled or lowercase personal names,
+    unusual name formats and names in unfamiliar scripts (false negatives).
+    Names can resemble brands, colors or other item characteristics, so the
+    filter can also remove legitimate item details (false positives).
+
+    Never fall back to the original field after filtering. Evaluate stronger
+    name detection and privacy safeguards before deploying to production
+    with real user data.
     """
     fields = (
         ("description", description),
