@@ -132,6 +132,23 @@ class Database(unittest.TestCase):
             one(c, "select save_draft(%s,%s,%s,%s)", report, rev, version+1,
                 Jsonb(dict(event_at="2026-12-01T14:20")))
 
+    def test_permanent_provider_failure(self):
+        draft = self.draft("alice", "LOST")
+        self.approve("alice", draft)
+        with worker_transaction() as c:
+            rev, token, *_ = c.execute("select * from claim_embedding()").fetchone()
+            self.assertEqual(rev, draft[1])
+        finish = "select finish_embedding(%s,%s,null,%s)"
+        with self.assertRaises(psycopg.errors.CheckViolation), worker_transaction() as c:
+            one(c, finish, rev, token, "UNKNOWN")
+        with worker_transaction() as c:
+            one(c, finish, rev, token, "PROVIDER_PERMANENT")
+        self.assertEqual(
+            admin(f"select status,error_code,attempt_count,claim_token is null "
+                  f"from campus.report_embeddings where revision_id='{rev}'"),
+            "FAILED|PROVIDER_PERMANENT|1|t",
+        )
+
     def test_workflow(self):
         lost = self.draft("alice", "LOST")
         item = self.draft("officer", "FOUND")
@@ -141,13 +158,14 @@ class Database(unittest.TestCase):
             self.assertEqual(one(c, "select count(*) from officer_details where revision_id=%s", item[1]), 0)
         with self.app("officer") as c:
             self.assertEqual(one(c, "select finder_info from officer_details"), "private")
-        self.assertEqual(admin("select count(*) from campus.report_embeddings"), "0")
+        jobs = f"select count(*) from campus.report_embeddings where revision_id in ('{lost[1]}','{item[1]}')"
+        self.assertEqual(admin(jobs), "0")
         with self.assertRaises(psycopg.errors.InsufficientPrivilege), self.app("alice") as c:
             one(c, "select approve_revision(%s,%s,%s,'unverified')", *lost)
         with ThreadPoolExecutor(2) as pool:
             self.assertEqual(list(pool.map(lambda _: self.approve("alice", lost), range(2))), [lost[1]]*2)
         self.approve("officer", item)
-        self.assertEqual(admin("select count(*) from campus.report_embeddings"), "2")
+        self.assertEqual(admin(jobs), "2")
         for sql in ("update campus.report_revisions set description='changed' where approved_at is not null",
                     "delete from campus.report_revisions where approved_at is not null",
                     "delete from campus.report_photos where revision_id in (select id from campus.report_revisions where approved_at is not null)"):
