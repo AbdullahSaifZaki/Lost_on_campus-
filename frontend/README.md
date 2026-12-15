@@ -15,14 +15,34 @@ frontend/
   vendor/             Auth0 SPA SDK (added once, see below)
 ```
 
-## Run locally on Windows
+## Run locally
 
-You need two PowerShell windows, both opened in the repository root (`C:\Lost_On_Campus`). The frontend runs at `http://127.0.0.1:5173` and the API at `http://127.0.0.1:8000`. The API allows the frontend's origin through `CORS_ORIGINS`.
+You need two terminal windows, both opened in the repository root. The frontend runs at `http://127.0.0.1:5173` and the API at `http://127.0.0.1:8000`. The API allows the frontend's origin through `CORS_ORIGINS`.
+
+The steps are the same on Windows and macOS. Only the commands differ, and each command block below is marked with its system.
 
 ### One-time setup
 
-1. Set up the Python environment and database as described in the root `CLAUDE.md` and the [API guide](../docs/api.md). Create `.env` from `.env.example`.
-2. Add this line to `.env`:
+1. Create the Python 3.14 environment and install the pinned packages.
+
+   Windows (PowerShell):
+
+   ```powershell
+   py -3.14 -m venv .venv
+   ```
+
+   ```powershell
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+   ```
+
+   macOS (Terminal), with Python 3.14 from python.org:
+
+   ```sh
+   python3.14 -m venv .venv
+   .venv/bin/python -m pip install -r requirements.txt
+   ```
+
+2. Set up the database as described in the [API guide](../docs/api.md). Create `.env` from `.env.example`, then add this line:
 
    ```
    CORS_ORIGINS=http://127.0.0.1:5173
@@ -45,7 +65,9 @@ You need two PowerShell windows, both opened in the repository root (`C:\Lost_On
    },
    ```
 
-5. Add the Auth0 SPA SDK 2.31.0 (MIT licence) to `vendor/`. It comes from the official npm package. Run these from the repository root:
+5. Add the Auth0 SPA SDK 2.31.0 (MIT licence) to `vendor/`. It comes from the official npm package. Skip this step if `frontend/vendor/auth0-spa-js.production.js` is already in the repository.
+
+   Windows (PowerShell):
 
    ```powershell
    Invoke-WebRequest https://registry.npmjs.org/@auth0/auth0-spa-js/-/auth0-spa-js-2.31.0.tgz -OutFile "$env:TEMP\auth0-spa-js-2.31.0.tgz"
@@ -63,11 +85,21 @@ You need two PowerShell windows, both opened in the repository root (`C:\Lost_On
    Copy-Item "$env:TEMP\auth0-spa-js-2.31.0\package\dist\auth0-spa-js.production.js" frontend\vendor\
    ```
 
+   macOS (Terminal):
+
+   ```sh
+   mkdir -p frontend/vendor /tmp/auth0-spa-js-2.31.0
+   curl -fsSL https://registry.npmjs.org/@auth0/auth0-spa-js/-/auth0-spa-js-2.31.0.tgz | tar -xz -C /tmp/auth0-spa-js-2.31.0
+   cp /tmp/auth0-spa-js-2.31.0/package/dist/auth0-spa-js.production.js frontend/vendor/
+   ```
+
    Commit `frontend/vendor/auth0-spa-js.production.js` so the hosted site serves the same file.
 
 ### Every time
 
-**Window 1: API.** This loads only the API's own variables from `.env` into this window. It skips the database administrator and worker passwords. It uses case-sensitive matching (`-cmatch`) so that Turkish and other locales read the variable names correctly.
+**Window 1: API.** These commands load only the API's own variables from `.env`. They skip the database administrator and worker passwords.
+
+Windows (PowerShell). The loader uses case-sensitive matching (`-cmatch`) so that Turkish and other locales read the variable names correctly.
 
 ```powershell
 $names = 'DB_HOST','DB_PORT','POSTGRES_DB','APP_DB_PASSWORD','CONTEXT_KEY','AUTH0_ISSUER','AUTH0_AUDIENCE','CORS_ORIGINS','BLOB_READ_WRITE_TOKEN','OPENAI_API_KEY','EXTRACTOR_MODEL'
@@ -78,10 +110,32 @@ Get-Content .env | ForEach-Object { if ($_ -cmatch '^\s*([A-Z0-9_]+)\s*=\s*(.*?)
 .\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
+macOS (Terminal). The parentheses keep the variables inside this one command, so they don't stay in your shell afterwards.
+
+```sh
+(
+  . ./.env
+  export DB_HOST DB_PORT POSTGRES_DB APP_DB_PASSWORD CONTEXT_KEY AUTH0_ISSUER AUTH0_AUDIENCE CORS_ORIGINS
+  export BLOB_READ_WRITE_TOKEN OPENAI_API_KEY EXTRACTOR_MODEL
+  unset POSTGRES_PASSWORD WORKER_DB_PASSWORD
+  .venv/bin/python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
+)
+```
+
+If `.env` was last saved on Windows, convert its line endings first with `sed -i '' 's/\r$//' .env`. Otherwise every value would end in a hidden carriage return.
+
 **Window 2: frontend.**
+
+Windows (PowerShell):
 
 ```powershell
 py -3.14 -m http.server 5173 --bind 127.0.0.1 --directory frontend
+```
+
+macOS (Terminal):
+
+```sh
+.venv/bin/python -m http.server 5173 --bind 127.0.0.1 --directory frontend
 ```
 
 Open <http://127.0.0.1:5173/> and sign in. Use `127.0.0.1` in the address bar, not `localhost`. The browser treats them as different origins, and both CORS and Auth0 are set up for `127.0.0.1`.

@@ -8,4 +8,4 @@ See the [API guide](docs/api.md) for setup, role access, report revisions, photo
 
 ## Frontend
 
-See the [frontend guide](frontend/README.md) for running the campus and security dashboards locally on Windows and deploying them as a static site.
+See the [frontend guide](frontend/README.md) for running the campus and security dashboards locally on Windows or macOS and deploying them as a static site.
