@@ -1,4 +1,4 @@
-"""FastAPI composition root for report intake and review."""
+"""FastAPI composition root for report intake, dashboards and collection."""
 
 import os
 from collections.abc import AsyncIterator
@@ -15,6 +15,8 @@ from starlette.middleware.base import RequestResponseEndpoint
 
 from backend.auth import Token
 from backend.config import WorkflowSettings
+from backend.dashboard import router
+from backend.database.dashboard import Conflict, Missing
 from backend.database.reports import DraftNotFound, StaleReview
 from backend.schemas import (
     Approval,
@@ -25,6 +27,8 @@ from backend.schemas import (
     Review,
     ReviewedDraft,
 )
+from backend.services import photos
+from backend.services.embeddings import embedding_text
 from backend.services.reports import (
     AdapterUnavailable,
     InvalidReport,
@@ -93,9 +97,20 @@ def _error(_: Request, exc: Exception) -> JSONResponse:
         )
     if isinstance(exc, PermissionError | psycopg.errors.InsufficientPrivilege):
         return JSONResponse({"detail": "Access denied."}, status_code=403)
+    if isinstance(exc, Missing):
+        return JSONResponse({"detail": "Record not found."}, status_code=404)
+    if isinstance(
+        exc, Conflict | psycopg.errors.UniqueViolation | psycopg.errors.RaiseException
+    ):
+        return JSONResponse(
+            {
+                "detail": "This action conflicts with the current record. Refresh and retry."
+            },
+            status_code=409,
+        )
     if isinstance(exc, DraftNotFound):
         return JSONResponse({"detail": "Draft not found."}, status_code=404)
-    if isinstance(exc, StaleReview | psycopg.errors.RaiseException):
+    if isinstance(exc, StaleReview):
         return JSONResponse(
             {"detail": "Save or refresh the current review and retry."}, status_code=409
         )
@@ -115,13 +130,30 @@ def create_app(
         async with AsyncExitStack() as stack:
             active_nodes = nodes if nodes is not None else await _default_nodes(stack)
             workflow = ReportWorkflow(active_nodes, settings)
-            app.state.reports = Reports(workflow, adapters or ReportAdapters())
+            app.state.reports = Reports(
+                workflow,
+                adapters
+                or ReportAdapters(
+                    embedding_text=embedding_text,
+                    upload_photo=photos.upload,
+                    resolve_photo=photos.resolve,
+                    read_photo=photos.read,
+                ),
+            )
             yield
 
     api = FastAPI(
         title="Lost on Campus",
+        description="Use an Auth0 API access token. Get the account role from GET /me.",
         lifespan=lifespan,
-        responses={422: {"model": IssueResponse}},
+        responses={
+            401: {"description": "Missing or invalid bearer token"},
+            403: {"description": "Account, role or action denied"},
+            404: {"description": "Record absent or not visible"},
+            409: {"description": "Conflicting or stale action"},
+            422: {"model": IssueResponse},
+            503: {"description": "Service unavailable"},
+        },
     )
 
     def reports() -> Reports:
@@ -142,6 +174,8 @@ def create_app(
         InvalidReport,
         StaleReview,
         DraftNotFound,
+        Missing,
+        Conflict,
         PermissionError,
         jwt.PyJWTError,
         psycopg.Error,
@@ -151,7 +185,7 @@ def create_app(
     ):
         api.add_exception_handler(error, _error)
 
-    @api.post("/reports/drafts")
+    @api.post("/reports/drafts", tags=["Reports"])
     async def create_draft(
         request: CreateDraft,
         token: Token,
@@ -161,11 +195,11 @@ def create_app(
 
     draft_path = "/reports/{report_id}/drafts/{revision_id}"
 
-    @api.post(draft_path + "/review")
+    @api.post(draft_path + "/review", tags=["Reports"])
     async def review(report_id: UUID, revision_id: UUID, token: Token) -> Review:
         return await reports().process_draft(token, report_id, revision_id)
 
-    @api.put(draft_path)
+    @api.put(draft_path, tags=["Reports"])
     async def save(
         report_id: UUID,
         revision_id: UUID,
@@ -174,7 +208,7 @@ def create_app(
     ) -> Review:
         return await reports().save(token, report_id, revision_id, request)
 
-    @api.post(draft_path + "/approve")
+    @api.post(draft_path + "/approve", tags=["Reports"])
     async def approve(
         report_id: UUID,
         revision_id: UUID,
@@ -183,6 +217,7 @@ def create_app(
     ) -> Approval:
         return await reports().approve(token, report_id, revision_id, request)
 
+    api.include_router(router)
     return api
 
 
