@@ -1,0 +1,101 @@
+# Lost on Campus frontend
+
+Static HTML, CSS and JavaScript for both roles: campus users and security officers. There is no build step and no package manager. The browser loads ES modules directly from `js/`, and every screen calls the FastAPI backend described in the [API guide](../docs/api.md). Auth0 hosts sign-in. The app reads the signed-in person's role from `GET /me`.
+
+```
+frontend/
+  index.html          single page, hash routes such as #/reports
+  css/app.css         palette, layout and components
+  js/config.js        public deployment settings (API origin, Auth0 SPA settings)
+  js/app.js           shell, navigation and router
+  js/api.js           one function per API operation
+  js/auth.js          Auth0 SPA SDK wrapper; tokens stay in memory
+  js/ui.js            text-safe element builder and shared widgets
+  js/views/           one module per screen
+  vendor/             Auth0 SPA SDK (added once, see below)
+```
+
+## Run locally on Windows
+
+You need two PowerShell windows, both opened in the repository root (`C:\Lost_On_Campus`). The frontend runs at `http://127.0.0.1:5173` and the API at `http://127.0.0.1:8000`. The API allows the frontend's origin through `CORS_ORIGINS`.
+
+### One-time setup
+
+1. Set up the Python environment and database as described in the root `CLAUDE.md` and the [API guide](../docs/api.md). Create `.env` from `.env.example`.
+2. Add this line to `.env`:
+
+   ```
+   CORS_ORIGINS=http://127.0.0.1:5173
+   ```
+
+3. In the Auth0 dashboard create a **Single Page Application** and set:
+   - Allowed Callback URLs: `http://127.0.0.1:5173/`
+   - Allowed Logout URLs: `http://127.0.0.1:5173/`
+   - Allowed Web Origins: `http://127.0.0.1:5173`
+
+   The application must be allowed to request tokens for the API whose identifier is `AUTH0_AUDIENCE`.
+4. Fill in [`js/config.js`](js/config.js). These values are public and ship to every browser, so never put a secret there.
+
+   ```js
+   apiBase: "http://127.0.0.1:8000",
+   auth0: {
+     domain: "your-tenant.eu.auth0.com",   // AUTH0_ISSUER without https:// and the trailing slash
+     clientId: "<the SPA's client ID>",
+     audience: "<same value as AUTH0_AUDIENCE>",
+   },
+   ```
+
+5. Add the Auth0 SPA SDK 2.31.0 (MIT licence) to `vendor/`. It comes from the official npm package. Run these from the repository root:
+
+   ```powershell
+   Invoke-WebRequest https://registry.npmjs.org/@auth0/auth0-spa-js/-/auth0-spa-js-2.31.0.tgz -OutFile "$env:TEMP\auth0-spa-js-2.31.0.tgz"
+   ```
+
+   ```powershell
+   New-Item -ItemType Directory -Force "$env:TEMP\auth0-spa-js-2.31.0", frontend\vendor | Out-Null
+   ```
+
+   ```powershell
+   tar -xzf "$env:TEMP\auth0-spa-js-2.31.0.tgz" -C "$env:TEMP\auth0-spa-js-2.31.0"
+   ```
+
+   ```powershell
+   Copy-Item "$env:TEMP\auth0-spa-js-2.31.0\package\dist\auth0-spa-js.production.js" frontend\vendor\
+   ```
+
+   Commit `frontend/vendor/auth0-spa-js.production.js` so the hosted site serves the same file.
+
+### Every time
+
+**Window 1: API.** This loads only the API's own variables from `.env` into this window. It skips the database administrator and worker passwords. It uses case-sensitive matching (`-cmatch`) so that Turkish and other locales read the variable names correctly.
+
+```powershell
+$names = 'DB_HOST','DB_PORT','POSTGRES_DB','APP_DB_PASSWORD','CONTEXT_KEY','AUTH0_ISSUER','AUTH0_AUDIENCE','CORS_ORIGINS','BLOB_READ_WRITE_TOKEN','OPENAI_API_KEY','EXTRACTOR_MODEL'
+Get-Content .env | ForEach-Object { if ($_ -cmatch '^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$' -and $names -ccontains $Matches[1] -and $Matches[2]) { Set-Item "env:$($Matches[1])" $Matches[2] } }
+```
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+**Window 2: frontend.**
+
+```powershell
+py -3.14 -m http.server 5173 --bind 127.0.0.1 --directory frontend
+```
+
+Open <http://127.0.0.1:5173/> and sign in. Use `127.0.0.1` in the address bar, not `localhost`. The browser treats them as different origins, and both CORS and Auth0 are set up for `127.0.0.1`.
+
+To stop either server, press `Ctrl+C` in its window.
+
+## Deploying
+
+Upload the `frontend` folder as a static site, for example to Vercel with `frontend` as the root directory. Set `apiBase` in `js/config.js` to the API's HTTPS origin, and set the API's `CORS_ORIGINS` to the site's exact origin, such as `https://lost-on-campus.vercel.app`. Add the same origin to the Auth0 application's callback, logout and web-origin lists. If the site and the API share one origin, set `apiBase` to `""` and leave `CORS_ORIGINS` empty.
+
+## Notes for contributors
+
+- Render user-entered text with `h()` from `js/ui.js` or `textContent`, never `innerHTML`. Descriptions, locations and finder information are plain text.
+- The review screen follows the review contract in [`docs/component_contracts.md`](../docs/component_contracts.md). It sends the complete editable revision, including nulls. When `requires_save` is true it saves before approving, and it approves the exact saved `edit_version`.
+- A new draft reuses its `Idempotency-Key` only when the submitted data is identical.
+- Error responses show only the API's `detail` text or its field `issues`. The frontend never shows request bodies or provider messages.
+- There is no endpoint to block a return. If ownership can't be verified, the officer records nothing and the item stays held by security.
