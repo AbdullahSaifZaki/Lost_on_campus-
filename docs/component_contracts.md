@@ -22,8 +22,8 @@ Manual review and validation work without provider credentials.
 To enable extraction, set both `OPENAI_API_KEY` and an explicitly chosen
 `EXTRACTOR_MODEL` in the server environment before startup. Leaving either blank
 disables provider calls. The application opens one client per lifespan and closes
-it on shutdown. Without additional adapters, only officer-cleared descriptions
-are eligible. Private photos require a storage adapter and clearance as described below.
+it on shutdown. The default app uses officer-cleared descriptions and cleared private photos.
+See the [API guide](api.md) for storage, matching and worker configuration.
 
 Passing `create_app(nodes=WorkflowNodes(...), adapters=ReportAdapters(...))`
 replaces the default nodes entirely. An omitted validator blocks approval.
@@ -48,7 +48,7 @@ async def ainvoke(
     self, draft: SavedDraft, *, evidence: ExtractionInput | None = None
 ) -> Review: ...
 
-# Proposed handoff for Bora's backend.services.matching, outside this graph
+# backend.services.matching, outside this graph
 async def rank_candidates(db: psycopg.AsyncConnection, lost_report_id: UUID) -> list[Candidate]: ...
 ```
 
@@ -87,11 +87,12 @@ Run matching separately on an authorized officer request. The database function 
 
 ## Clearance and storage
 
-`ReportAdapters` accepts trusted functions only. No request can set sensitivity, pass a private key or provide a pre-cleared payload.
+`ReportAdapters` accepts trusted functions only. Draft forms cannot set sensitivity, pass a private key or provide a pre-cleared payload. Only the assigned officer can classify a draft through the separate classification route.
 
 - `permit_description(text: str) -> str | None` is a synchronous local privacy filter. It must return only permitted text. Without it only an officer-cleared description may be used. An exception withholds text. Sensitive revisions bypass extraction.
+- `async upload_photo(actor_id: UUID, data: bytes, content_type: str | None) -> UUID` validates a still photo and stores it privately under the authenticated account.
 - `async resolve_photo(actor_id: UUID, photo_id: UUID) -> PrivatePhoto` verifies ownership of a private upload and returns stable metadata for retries. Validate file contents in storage. Return `blob_key: str`, `mime_type` and `size_bytes: int`. The API accepts only the opaque photo ID and rejects one if storage is unavailable.
-- `async read_photo(blob_key: str) -> bytes` reads a private image after both revision and photo have been cleared. Optional read failures allow text-only review. Classification and human edits increment the version.
+- `async read_photo(blob_key: str) -> bytes` reads a private image after authorization. Extraction and campus-user access require both revision and photo clearance. Assigned officers can inspect restricted images for classification. Optional read failures allow text-only review. Classification and human edits increment the version.
 - `embedding_text(description: str | None, attributes: ItemAttributes) -> str | None` is a synchronous, local privacy filter and formatter. Remove contacts and sensitive identifiers before returning up to 8000 characters. Never send raw input to an embedding provider here. With no safe text or no adapter, approval still queues one job with null input. Claiming that job records `NO_SAFE_INPUT`. A failing or invalid adapter blocks the transaction.
 
 Use synthetic or consented, redacted data for development and testing. Local rules can miss names, especially unlabeled, lowercase or unusually formatted names. Withhold any text that cannot be cleared for the provider.
