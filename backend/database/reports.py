@@ -192,3 +192,13 @@ async def commit_approval(
             approved_at=recorded.approved_at,
             status="PENDING" if draft.editable.kind == "LOST" else "HELD_BY_SECURITY",
         )
+
+
+async def start_edit(token: str, report_id: UUID, base: UUID) -> Snapshot:
+    """Copy the approved version once, or reopen the existing correction."""
+    async with async_app_transaction(token) as db:
+        cursor = await db.execute("select start_edit(%s,%s)", (report_id, base))
+        row = await cursor.fetchone()
+        if not row:
+            raise DraftNotFound
+        return await _open(db, report_id, row[0])

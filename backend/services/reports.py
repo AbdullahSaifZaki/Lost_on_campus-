@@ -40,6 +40,7 @@ class ReportAdapters:
     resolve_photo: Callable[[UUID, UUID], Awaitable[PrivatePhoto]] | None = None
     read_photo: Callable[[str], Awaitable[bytes]] | None = None
     embedding_text: Callable[[str | None, ItemAttributes], str | None] | None = None
+    upload_photo: Callable[[UUID, bytes, str | None], Awaitable[UUID]] | None = None
 
 
 def _check_fields(editable: EditableRevision) -> None:
@@ -195,3 +196,7 @@ class Reports:
                 raise InvalidReport(validation.issues)
             cleared_text = await self._embedding_text(saved)
         return await store.commit_approval(token, draft, cleared_text)
+
+    async def start_edit(self, token: str, report_id: UUID, base: UUID) -> Review:
+        saved = await store.start_edit(token, report_id, base)
+        return await self.workflow.manual_review(saved.draft)
