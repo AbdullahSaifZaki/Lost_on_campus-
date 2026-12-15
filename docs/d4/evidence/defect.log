@@ -1,0 +1,70 @@
+Lost on Campus / D4 / defect
+test/d4-test-plan-implementation @ 23f5f694022dfe8f4546c5b7250eafbd59f68fe2
+Source changes: M tests/test_database.py
+?? tests/d4/
+?? tests/test_tpi_api.py
+connection.py SHA256 e418b5959ee567c74bda77376200aebea98000c9088d33c59e3fac9fc931f93e
+2026-12-15T18:14:52.732384+00:00 | Python 3.14.11
+python tests/d4/run.py defect --out <home>\.codex\worktrees\d4-tpi\Lost_on_campus-\docs\d4\evidence
+$ docker context inspect --format {{.Endpoints.docker.Host}}
+npipe:////./pipe/dockerDesktopLinuxEngine
+exit 0
+$ docker ps -aq --filter label=com.docker.compose.project=loc-d4-b95e53588f78
+exit 0
+$ docker network ls -q --filter label=com.docker.compose.project=loc-d4-b95e53588f78
+exit 0
+$ docker volume ls -q --filter label=com.docker.compose.project=loc-d4-b95e53588f78
+exit 0
+pgvector/pgvector:1.0.0-pg18-bookworm@sha256:a4ef0e037c156e06c65a59e5633ef42cb70bf7c4008a48b2d36ebad76aa34784 | tmpfs | localhost only
+$ docker compose -p loc-d4-b95e53588f78 up -d --wait db
+ Network loc-d4-b95e53588f78_default Creating
+ Network loc-d4-b95e53588f78_default Created
+ Container loc-d4-b95e53588f78-db-1 Creating
+ Container loc-d4-b95e53588f78-db-1 Created
+ Container loc-d4-b95e53588f78-db-1 Starting
+ Container loc-d4-b95e53588f78-db-1 Started
+ Container loc-d4-b95e53588f78-db-1 Waiting
+ Container loc-d4-b95e53588f78-db-1 Healthy
+exit 0
+$ docker compose -p loc-d4-b95e53588f78 port db 5432
+127.0.0.1:64440
+exit 0
+$ docker compose -p loc-d4-b95e53588f78 exec -T -e APP_DB_PASSWORD -e WORKER_DB_PASSWORD -e CONTEXT_KEY db sh -c "PGPASSWORD=\"$POSTGRES_PASSWORD\" exec psql -U postgres -d campus \"$@\"" sh -XAtq -v ON_ERROR_STOP=1 -f /migrations/install.psql
+exit 0
+$ docker compose -p loc-d4-b95e53588f78 exec -T -e APP_DB_PASSWORD -e WORKER_DB_PASSWORD -e CONTEXT_KEY db sh -c "PGPASSWORD=\"$POSTGRES_PASSWORD\" exec psql -U postgres -d campus \"$@\"" sh -XAtq -v ON_ERROR_STOP=1 -c "show server_version; select extversion from pg_extension where extname='vector'; select count(*) from campus.users;"
+18.7 (Debian 18.7-1.pgdg12+5)
+1.0.0
+0
+exit 0
+$ docker compose -p loc-d4-b95e53588f78 exec -T -e APP_DB_PASSWORD -e WORKER_DB_PASSWORD -e CONTEXT_KEY db sh -c "PGPASSWORD=\"$POSTGRES_PASSWORD\" exec psql -U postgres -d campus \"$@\"" sh -XAtq -v ON_ERROR_STOP=1 -c "select to_regclass('campus.embedding_states') is not null, to_regprocedure('campus.start_edit(uuid,uuid)') is not null, to_regprocedure('campus.retry_embedding(uuid,uuid)') is not null, to_regprocedure('campus.report_activity(uuid)') is not null;"
+t|t|t|t
+exit 0
+$ python -m tests.d4.suite tests.test_tpi_api.CampusAPI.test_090_oversized_credential -v
+test_090_oversized_credential (tests.test_tpi_api.CampusAPI.test_090_oversized_credential) ... FAIL
+
+======================================================================
+FAIL: test_090_oversized_credential (tests.test_tpi_api.CampusAPI.test_090_oversized_credential)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<repo>\tests\test_tpi_api.py", line 359, in test_090_oversized_credential
+    self.check(reply, 401)
+    ~~~~~~~~~~^^^^^^^^^^^^
+  File "<repo>\tests\test_tpi_api.py", line 62, in check
+    self.assertEqual(response.status_code, code)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 403 != 401
+
+----------------------------------------------------------------------
+Ran 1 test in 0.381s
+
+FAILED (failures=1)
+exit 1
+$ docker compose -p loc-d4-b95e53588f78 down
+ Container loc-d4-b95e53588f78-db-1 Stopping
+ Container loc-d4-b95e53588f78-db-1 Stopped
+ Container loc-d4-b95e53588f78-db-1 Removing
+ Container loc-d4-b95e53588f78-db-1 Removed
+ Network loc-d4-b95e53588f78_default Removing
+ Network loc-d4-b95e53588f78_default Removed
+exit 0
+defect FAIL | exit 1
