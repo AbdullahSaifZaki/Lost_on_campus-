@@ -8,11 +8,13 @@ fastapi==0.168.0
 langgraph==1.3.3
 openai==3.68.0
 pgvector==0.5.1
+pillow==13.0.0
 psycopg[binary]==3.3.10
 pydantic==2.14.4
 pyjwt[crypto]==2.15.1
 python-multipart==0.0.34
 uvicorn==0.56.0
+vercel-blob==0.6.4
 
 # Resolved dependencies
 annotated-doc==0.0.7
@@ -58,6 +60,9 @@ typing-extensions==4.16.0
 typing-inspection==0.4.5
 tzdata==2026.6 ; sys_platform == 'win32'
 urllib3==2.8.0
+vercel-headers==0.8.0
+vercel-internal-core==0.3.3
+vercel-oidc==0.13.0
 uuid-utils==0.20.0
 websockets==17.4
 xxhash==4.1.0

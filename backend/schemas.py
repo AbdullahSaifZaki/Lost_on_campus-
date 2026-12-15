@@ -146,6 +146,14 @@ IssueField = Literal[
     "distinctive_features",
     "report",
     "custody_location",
+    "collection_location",
+    "handover_location",
+    "ownership_verified",
+    "handed_over",
+    "decision",
+    "photo_sensitivity",
+    "sensitivity",
+    "edit_version",
 ]
 
 
