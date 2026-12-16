@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run_suite(directory: str, *, browser: bool = False) -> None:
+def run_suite(directory: str, *, browser: bool = False, d4_browser: bool = False) -> None:
     # No TCP listener. The new, owner-only directory is also the socket directory.
     data = Path(directory) / "data"
     env = {
@@ -73,8 +73,9 @@ def run_suite(directory: str, *, browser: bool = False) -> None:
             "-c",
             "show server_version; select extversion from pg_extension where extname='vector';",
         )
-        if browser:
-            run(sys.executable, "-m", "unittest", "tests.browser", "-v")
+        if browser or d4_browser:
+            module = "tests.d4.browser" if d4_browser else "tests.browser"
+            run(sys.executable, "-m", "unittest", module, "-v")
         else:
             run(sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v")
     finally:
@@ -83,10 +84,14 @@ def run_suite(directory: str, *, browser: bool = False) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--d4-browser", action="store_true", help="run the dashboard suite plus TC-122 and TC-123"
+    )
+    modes.add_argument(
         "--browser", action="store_true", help="run the Chromium dashboard suite"
     )
     args = parser.parse_args()
     # Keep the Unix socket path short even on macOS.
     with TemporaryDirectory(prefix="campus-test-", dir="/tmp") as temporary:
-        run_suite(temporary, browser=args.browser)
+        run_suite(temporary, browser=args.browser, d4_browser=args.d4_browser)

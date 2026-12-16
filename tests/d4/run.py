@@ -22,6 +22,7 @@ MODES = {
     "baseline": TEST + ["discover", "-s", "tests", "-v"],
     "unit": [PY, "-m", "coverage", "run", "--source=backend", "-m",
              "tests.d4.suite", "tests.test_tpi_unit", "-v"],
+    "browser": TEST + ["tests.d4.browser", "-v"],
     "api": TEST + ["tests.test_tpi_api", "-v"],
     "coverage": [PY, "-m", "coverage", "run", "--source=backend", "-m",
                  "tests.d4.suite", "discover", "-s", "tests", "-v"],

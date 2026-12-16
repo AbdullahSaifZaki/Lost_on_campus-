@@ -25,7 +25,10 @@ from tests.test_database import admin
 
 
 @unittest.skipUnless(
-    os.getenv("LOC_TEST_SOCKET"), "requires a disposable native database"
+    os.getenv("LOC_TEST_SOCKET") or (
+        os.getenv("D4_ISOLATED") == "1" and os.getenv("D4_MODE") == "browser"
+    ),
+    "requires a disposable browser test database",
 )
 class Dashboard(unittest.TestCase):
     @classmethod
