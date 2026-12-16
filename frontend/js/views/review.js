@@ -1,6 +1,6 @@
 // Review and approve a draft. Shared by campus users (lost reports) and
 // officers (found items). Follows docs/component_contracts.md "Review and approval".
-import { api } from "../api.js";
+import { api, ApiError } from "../api.js";
 import { isOfficer, session } from "../app.js";
 import { signIn } from "../auth.js";
 import { errorBox, formatDate, fromLocalInput, h, icon, itemTitle, mount, showIssues, spinner, statusChip, text, toLocalInput } from "../ui.js";
@@ -45,7 +45,22 @@ export async function reviewView(root, reportId, revisionId) {
     // Reloaded without knowing what the person chose: treat current values as theirs.
     state = { review, baseline: { ...review.editable.attributes } };
   }
-  let { review, baseline } = state;
+  // Review carries suggestions, while the draft carries the officer's actual choices.
+  // Never combine a newer classification with an older editable form.
+  let review;
+  let classification;
+  let baseline = state.baseline;
+  async function setReview(next) {
+    if (officer) {
+      const { draft } = await api.report(reportId);
+      if (draft?.revision_id !== revisionId || draft.edit_version !== next.edit_version) {
+        throw new ApiError(409, "This draft changed. Reload to see the current version.");
+      }
+      classification = draft;
+    }
+    review = next;
+  }
+  await setReview(state.review);
   let note = null; // { tone, message }
 
   const draw = () => {
@@ -54,6 +69,17 @@ export async function reviewView(root, reportId, revisionId) {
     const options = session.options || { categories: [], colors: [] };
     const summary = h("div");
     const fields = {};
+    const classificationFields = {};
+    const classificationChanged = () => officer && (
+      classificationFields.report.value !== classification.sensitivity ||
+      (classificationFields.photo?.value ?? null) !== classification.photo_sensitivity
+    );
+    function requireSavedClassification() {
+      if (!classificationChanged()) return true;
+      mount(summary, errorBox(new Error("Save the sensitivity settings first.")));
+      classificationFields.report.focus();
+      return false;
+    }
 
     const select = (name, list, placeholder) => {
       const current = review.editable.attributes[name];
@@ -94,11 +120,12 @@ export async function reviewView(root, reportId, revisionId) {
     // Returns a function that puts the button back, so a failure keeps the form as typed.
     const busy = (button, label) => {
       const original = button.textContent;
-      button.disabled = true;
+      const controls = root.querySelectorAll("input:enabled, textarea:enabled, select:enabled, button:enabled");
+      controls.forEach((control) => { control.disabled = true; });
       button.setAttribute("aria-busy", "true");
       button.textContent = label;
       return () => {
-        button.disabled = false;
+        controls.forEach((control) => { control.disabled = false; });
         button.removeAttribute("aria-busy");
         button.textContent = original;
       };
@@ -108,7 +135,7 @@ export async function reviewView(root, reportId, revisionId) {
       const editable = formEditable();
       const restore = busy(button, "Saving…");
       try {
-        review = await api.save(reportId, revisionId, { edit_version: review.edit_version, editable });
+        await setReview(await api.save(reportId, revisionId, { edit_version: review.edit_version, editable }));
         baseline = { ...editable.attributes };
         return true;
       } catch (error) {
@@ -131,19 +158,21 @@ export async function reviewView(root, reportId, revisionId) {
       }
     }
 
-    async function reload() {
-      mount(summary, spinner("Reloading…"));
+    async function reload(event) {
+      const restore = busy(event.currentTarget, "Reloading…");
       try {
-        review = await api.review(reportId, revisionId);
+        await setReview(await api.review(reportId, revisionId));
         baseline = { ...review.editable.attributes };
         note = null;
         draw();
       } catch (error) {
+        restore();
         handle(error);
       }
     }
 
     async function onSave(event) {
+      if (!requireSavedClassification()) return;
       if (await save(event.currentTarget)) {
         note = { tone: "ok", message: review.can_approve ? "Saved." : "Saved. Fix the items listed before approving." };
         draw();
@@ -151,6 +180,7 @@ export async function reviewView(root, reportId, revisionId) {
     }
 
     async function onApprove(event) {
+      if (!requireSavedClassification()) return;
       const button = event.currentTarget;
       if (review.requires_save || !sameEditable(formEditable(), review.editable)) {
         if (await save(button)) {
@@ -170,11 +200,14 @@ export async function reviewView(root, reportId, revisionId) {
     }
 
     async function onRetry(event) {
+      if (!requireSavedClassification()) return;
+      if (detailsChanged()) {
+        mount(summary, errorBox(new Error("Save your edits before retrying suggestions.")));
+        return;
+      }
       const restore = busy(event.currentTarget, "Retrying…");
       try {
-        const before = { ...baseline };
-        review = await api.review(reportId, revisionId);
-        baseline = before;
+        await setReview(await api.review(reportId, revisionId));
         note = null;
         draw();
       } catch (error) {
@@ -235,13 +268,18 @@ export async function reviewView(root, reportId, revisionId) {
             h("button", { type: "button", class: "btn btn-dark btn-block", onclick: onApprove }, kind === "FOUND" ? "Approve record" : "Approve report"),
             h("button", { type: "button", class: "btn btn-ghost btn-block", onclick: onSave }, "Save changes"))
           : h("button", { type: "button", class: "btn btn-ghost btn-block", onclick: onSave }, "Save changes")),
-      officer ? classification() : null,
+      officer ? classificationPanel() : null,
       h("p", { class: "small muted", style: "padding:0 8px" },
         "Your draft is saved. You can leave and continue later from the report page."));
 
-    function classification() {
-      const sens = h("select", { id: "sensitivity" }, SENSITIVITY.map(([v, l]) => h("option", { value: v }, l)));
-      const photo = h("select", { id: "photo-sensitivity" }, SENSITIVITY.map(([v, l]) => h("option", { value: v }, l)));
+    function classificationPanel() {
+      const selectSetting = (id, value) => h("select", { id },
+        SENSITIVITY.map(([v, label]) => h("option", { value: v, selected: v === value }, label)));
+      const sens = selectSetting("sensitivity", classification.sensitivity);
+      const photo = classification.photo_sensitivity === null ? null
+        : selectSetting("photo-sensitivity", classification.photo_sensitivity);
+      classificationFields.report = sens;
+      classificationFields.photo = photo;
       const out = h("div");
       const hints = [];
       if (review.suggested_is_sensitive) hints.push("The item itself may be sensitive, such as an ID card or medication.");
@@ -251,14 +289,26 @@ export async function reviewView(root, reportId, revisionId) {
         h("p", { class: "small muted" }, "Suggestions are hints only. You decide what's cleared for suggestions and matching."),
         hints.length ? h("ul", { class: "list" }, hints.map((t) => h("li", { class: "note" }, t))) : null,
         h("label", { class: "field", for: "sensitivity" }, "Report", sens),
-        h("label", { class: "field", for: "photo-sensitivity" }, "Photo", photo),
+        photo ? h("label", { class: "field", for: "photo-sensitivity" }, "Photo", photo) : null,
         out,
         h("button", { type: "button", class: "btn btn-ghost", onclick: async (e) => {
           const restore = busy(e.currentTarget, "Saving…");
           try {
-            await api.classify(reportId, revisionId, { edit_version: review.edit_version, sensitivity: sens.value, photo_sensitivity: photo.value });
-            review = await api.review(reportId, revisionId);
-            baseline = { ...review.editable.attributes };
+            classification = await api.classify(reportId, revisionId, {
+              edit_version: review.edit_version,
+              sensitivity: sens.value,
+              photo_sensitivity: photo?.value ?? "UNCLASSIFIED",
+            });
+            // Classification only bumps the version. Keep unsaved text in the DOM
+            // and avoid running suggestions against an older description.
+            review = { ...review, edit_version: classification.edit_version };
+            if (detailsChanged()) {
+              restore();
+              mount(summary);
+              mount(out, h("p", { role: "status" }, "Classification saved. Your item edits still need saving."));
+              return;
+            }
+            await setReview(await api.review(reportId, revisionId));
             note = { tone: "ok", message: "Classification saved." };
             draw();
           } catch (error) {
@@ -267,6 +317,9 @@ export async function reviewView(root, reportId, revisionId) {
           }
         } }, "Save classification"));
     }
+
+    const initialValues = Object.values(fields).map((field) => [field, field.value]);
+    const detailsChanged = () => initialValues.some(([field, value]) => field.value !== value);
 
     mount(root,
       h("div", { class: "page-head" },

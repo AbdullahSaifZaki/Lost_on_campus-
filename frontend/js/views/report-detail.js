@@ -42,13 +42,14 @@ export async function reportDetail(root, id) {
   const status = h("div");
 
   async function startEdit(event) {
-    event.currentTarget.disabled = true;
+    const button = event.currentTarget;
+    button.disabled = true;
     try {
       const review = await api.startEdit(id, report.approved.revision_id);
       rememberReview(review, { ...review.editable.attributes });
       go(`#/review/${review.report_id}/${review.revision_id}`);
     } catch (error) {
-      event.currentTarget.disabled = false;
+      button.disabled = false;
       mount(status, errorBox(error));
     }
   }

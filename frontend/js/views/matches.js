@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { go } from "../app.js";
+import { go, render } from "../app.js";
 import { emptyState, errorBox, formatDate, h, icon, itemTitle, mount, showIssues, spinner, statusChip } from "../ui.js";
 
 export async function matchQueue(root) {
@@ -49,24 +49,31 @@ export async function matchReview(root, lostId) {
   const draw = () => {
     const current = candidates.find((c) => c.found_report_id === picked);
     const foundEditable = current?.found?.approved?.editable;
+    // A rank is only actionable when both displayed approvals match the ranked pair.
+    const comparable = lostEditable && foundEditable &&
+      lost.status === "PENDING" && current.found.status === "HELD_BY_SECURITY" &&
+      lost.report_id === current.lost_report_id && lost.approved.revision_id === current.lost_revision_id &&
+      current.found.report_id === current.found_report_id && current.found.approved.revision_id === current.found_revision_id;
     const summary = h("div");
     const location = h("input", { type: "text", id: "collection-location", maxlength: 256, "data-field": "collection_location",
-      value: current?.found?.custody_location || "" });
+      placeholder: "Public pickup desk" });
     const form = h("form", { class: "panel", style: "padding:22px", novalidate: true, onsubmit: (e) => e.preventDefault() },
       h("label", { class: "field", for: "collection-location" }, "Collection location", location,
         h("span", { class: "hint" }, "The claimant is alerted with this location. Don't include private details.")),
       summary,
       h("div", { class: "row-end" },
-        h("button", { type: "button", class: "btn btn-ghost", onclick: (e) => decide(e, "REJECTED") }, "Reject candidate"),
-        h("button", { type: "button", class: "btn btn-dark", onclick: (e) => decide(e, "CONFIRMED") }, "Confirm match")));
+        h("button", { type: "button", class: "btn btn-ghost", onclick: () => decide("REJECTED") }, "Reject candidate"),
+        h("button", { type: "button", class: "btn btn-dark", onclick: () => decide("CONFIRMED") }, "Confirm match")));
 
-    async function decide(event, decision) {
+    async function decide(decision) {
+      if (!comparable || form.inert) return;
       const place = location.value.trim();
       if (decision === "CONFIRMED" && !place) {
         return showIssues(form, [{ field: "collection_location", message: "Enter where the claimant can collect the item." }], summary);
       }
-      const button = event.currentTarget;
-      button.disabled = true;
+      // Prevent competing decisions or changing the selection during a write.
+      form.inert = true;
+      list.forEach((item) => { item.disabled = true; });
       try {
         const match = await api.decide({
           lost_report_id: current.lost_report_id,
@@ -81,7 +88,8 @@ export async function matchReview(root, lostId) {
         picked = candidates[0]?.found_report_id ?? null;
         draw();
       } catch (error) {
-        button.disabled = false;
+        form.inert = false;
+        list.forEach((item) => { item.disabled = false; });
         if (error.status === 422 && error.issues.length) showIssues(form, error.issues, summary);
         else mount(summary, errorBox(error));
       }
@@ -129,7 +137,10 @@ export async function matchReview(root, lostId) {
                 h("th", { scope: "row" }, label),
                 h("td", { class: "lost plain" }, (lostEditable && get(lostEditable)) || "—"),
                 h("td", { class: "found plain" }, (foundEditable && get(foundEditable)) || "—")))))),
-            form)
+            comparable ? form : errorBox(
+              new Error("The current details of both reports are required. Reload before deciding."),
+              { onRetry: render },
+            ))
           : null));
   };
   draw();

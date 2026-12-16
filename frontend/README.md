@@ -146,10 +146,22 @@ To stop either server, press `Ctrl+C` in its window.
 
 Upload the `frontend` folder as a static site, for example to Vercel with `frontend` as the root directory. Set `apiBase` in `js/config.js` to the API's HTTPS origin, and set the API's `CORS_ORIGINS` to the site's exact origin, such as `https://lost-on-campus.vercel.app`. Add the same origin to the Auth0 application's callback, logout and web-origin lists. If the site and the API share one origin, set `apiBase` to `""` and leave `CORS_ORIGINS` empty.
 
+## Browser regression tests
+
+Run from the repository root on macOS or Linux with the [native PostgreSQL test prerequisites](../docs/api.md#verification). The suite starts a disposable database and local API, signs synthetic identities, and substitutes the Auth0 browser SDK. It runs without a tenant, provider keys or Blob storage.
+
+```sh
+.venv/bin/python -m pip install playwright==1.62.0
+.venv/bin/python -m playwright install chromium
+PATH="$HOME/.local/share/lost-on-campus/pg/bin:$PATH" .venv/bin/python tests/run_integration.py --browser
+```
+
 ## Notes for contributors
 
 - Render user-entered text with `h()` from `js/ui.js` or `textContent`, never `innerHTML`. Descriptions, locations and finder information are plain text.
 - The review screen follows the review contract in [`docs/component_contracts.md`](../docs/component_contracts.md). It sends the complete editable revision, including nulls. When `requires_save` is true it saves before approving, and it approves the exact saved `edit_version`.
 - A new draft reuses its `Idempotency-Key` only when the submitted data is identical.
 - Error responses show only the API's `detail` text or its field `issues`. The frontend never shows request bodies or provider messages.
+- Save sensitivity settings separately. Classification preserves unsaved item edits in the open form. Use **Save changes** before leaving. Editing previously cleared text can require fresh clearance.
+- Show match decisions only when both approved revisions match the ranking. Enter a public pickup location for each confirmation. Custody locations stay internal.
 - There is no endpoint to block a return. If ownership can't be verified, the officer records nothing and the item stays held by security.

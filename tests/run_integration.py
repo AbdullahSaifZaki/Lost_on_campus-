@@ -1,5 +1,6 @@
 """Run all tests in a disposable, private native PostgreSQL cluster on macOS/Linux."""
 
+import argparse
 import os
 import secrets
 import subprocess
@@ -10,7 +11,7 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run_suite(directory: str) -> None:
+def run_suite(directory: str, *, browser: bool = False) -> None:
     # No TCP listener. The new, owner-only directory is also the socket directory.
     data = Path(directory) / "data"
     env = {
@@ -72,12 +73,20 @@ def run_suite(directory: str) -> None:
             "-c",
             "show server_version; select extversion from pg_extension where extname='vector';",
         )
-        run(sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v")
+        if browser:
+            run(sys.executable, "-m", "unittest", "tests.browser", "-v")
+        else:
+            run(sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v")
     finally:
         run(*ctl, "-m", "fast", "stop")
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--browser", action="store_true", help="run the Chromium dashboard suite"
+    )
+    args = parser.parse_args()
     # Keep the Unix socket path short even on macOS.
     with TemporaryDirectory(prefix="campus-test-", dir="/tmp") as temporary:
-        run_suite(temporary)
+        run_suite(temporary, browser=args.browser)
