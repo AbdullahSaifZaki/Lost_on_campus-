@@ -4,10 +4,10 @@ import { api, ApiError } from "../api.js";
 import { isOfficer, session } from "../app.js";
 import { signIn } from "../auth.js";
 import { errorBox, formatDate, fromLocalInput, h, icon, itemTitle, mount, showIssues, spinner, statusChip, text, toLocalInput } from "../ui.js";
+import { draftAutosave } from "./draft-autosave.js";
 import { steps } from "./report-new.js";
 
 const ATTRS = ["category", "color", "brand", "distinctive_features"];
-const EMPTY_ATTRS = { category: null, color: null, brand: null, distinctive_features: null };
 const LABELS = {
   description: "Description", event_at: "Date and time", event_location: "Location",
   finder_info: "Finder information", category: "Category", color: "Colour", brand: "Brand",
@@ -16,11 +16,9 @@ const LABELS = {
 const SENSITIVITY = [["UNCLASSIFIED", "Not classified"], ["CLEARED", "Cleared"], ["SENSITIVE", "Sensitive"]];
 
 // Reviews already returned by create/edit, so opening the page doesn't reprocess.
-// baseline = the attribute values the person last chose; anything filled beyond it
-// is a suggestion. Kept in memory only.
 const cache = new Map();
-export function rememberReview(review, baseline = EMPTY_ATTRS) {
-  cache.set(`${review.report_id}/${review.revision_id}`, { review, baseline });
+export function rememberReview(review) {
+  cache.set(`${review.report_id}/${review.revision_id}`, review);
 }
 
 function sameInstant(a, b) {
@@ -37,30 +35,29 @@ function sameEditable(a, b) {
 export async function reviewView(root, reportId, revisionId) {
   const officer = isOfficer();
   const key = `${reportId}/${revisionId}`;
-  let state = cache.get(key);
+  const cached = cache.get(key);
   cache.delete(key);
-  if (!state) {
-    mount(root, spinner("Loading your draft…"));
-    const review = await api.review(reportId, revisionId);
-    // Reloaded without knowing what the person chose: treat current values as theirs.
-    state = { review, baseline: { ...review.editable.attributes } };
-  }
-  // Review carries suggestions, while the draft carries the officer's actual choices.
-  // Never combine a newer classification with an older editable form.
+  if (!cached) mount(root, spinner("Loading your draft…"));
+
+  // A review may include suggestions. Read the saved choices from the same
+  // version before deciding which attributes are still suggestions.
   let review;
   let classification;
-  let baseline = state.baseline;
+  let baseline;
   async function setReview(next) {
-    if (officer) {
+    if (officer || next.requires_save) {
       const { draft } = await api.report(reportId);
       if (draft?.revision_id !== revisionId || draft.edit_version !== next.edit_version) {
         throw new ApiError(409, "This draft changed. Reload to see the current version.");
       }
       classification = draft;
+      baseline = draft.editable.attributes;
+    } else {
+      baseline = next.editable.attributes;
     }
     review = next;
   }
-  await setReview(state.review);
+  await setReview(cached ?? await api.review(reportId, revisionId));
   let note = null; // { tone, message }
 
   const draw = () => {
@@ -68,6 +65,7 @@ export async function reviewView(root, reportId, revisionId) {
     const canApprove = (kind === "LOST" && !officer) || (kind === "FOUND" && officer);
     const options = session.options || { categories: [], colors: [] };
     const summary = h("div");
+    const classificationNote = h("div");
     const fields = {};
     const classificationFields = {};
     const classificationChanged = () => officer && (
@@ -119,6 +117,7 @@ export async function reviewView(root, reportId, revisionId) {
 
     // Returns a function that puts the button back, so a failure keeps the form as typed.
     const busy = (button, label) => {
+      autosave.cancel();
       const original = button.textContent;
       const controls = root.querySelectorAll("input:enabled, textarea:enabled, select:enabled, button:enabled");
       controls.forEach((control) => { control.disabled = true; });
@@ -136,7 +135,6 @@ export async function reviewView(root, reportId, revisionId) {
       const restore = busy(button, "Saving…");
       try {
         await setReview(await api.save(reportId, revisionId, { edit_version: review.edit_version, editable }));
-        baseline = { ...editable.attributes };
         return true;
       } catch (error) {
         restore();
@@ -145,10 +143,10 @@ export async function reviewView(root, reportId, revisionId) {
       }
     }
 
-    function handle(error) {
+    function handle(error, focus = true) {
       if (error.status === 401) return signIn();
       if (error.status === 422 && error.issues.length) {
-        showIssues(form, error.issues, summary);
+        showIssues(form, error.issues, summary, { focus });
       } else if (error.status === 409) {
         mount(summary, h("div", { class: "banner banner-error", role: "alert" }, icon("alert"),
           h("p", {}, error.detail),
@@ -162,7 +160,6 @@ export async function reviewView(root, reportId, revisionId) {
       const restore = busy(event.currentTarget, "Reloading…");
       try {
         await setReview(await api.review(reportId, revisionId));
-        baseline = { ...review.editable.attributes };
         note = null;
         draw();
       } catch (error) {
@@ -216,18 +213,23 @@ export async function reviewView(root, reportId, revisionId) {
       }
     }
 
-    const issues = review.issues;
+    const notices = h("div", { class: "stack" });
+    function renderNotices() {
+      mount(notices,
+        review.processing_error
+          ? h("div", { class: "banner", role: "status" },
+            h("span", { class: "circle", style: "width:44px;height:44px;background:var(--lavender)", "aria-hidden": "true" }, icon("alert")),
+            h("p", {}, h("strong", {}, "Suggestions unavailable. "), "Your draft is saved. Enter details manually or retry."),
+            h("button", { type: "button", class: "btn btn-ghost btn-sm", onclick: onRetry }, "Retry suggestions"))
+          : null,
+        review.requires_save
+          ? h("div", { class: "banner banner-ok", role: "status" }, icon("check"),
+            h("p", {}, "We filled in some details for you. Check them, then save or approve."))
+          : null);
+      notices.hidden = !notices.childElementCount;
+    }
     const form = h("form", { class: "main", novalidate: true, onsubmit: (e) => e.preventDefault() },
-      review.processing_error
-        ? h("div", { class: "banner", role: "status" },
-          h("span", { class: "circle", style: "width:44px;height:44px;background:var(--lavender)", "aria-hidden": "true" }, icon("alert")),
-          h("p", {}, h("strong", {}, "Suggestions unavailable. "), "Your draft is saved. Enter details manually or retry."),
-          h("button", { type: "button", class: "btn btn-ghost btn-sm", onclick: onRetry }, "Retry suggestions"))
-        : null,
-      review.requires_save
-        ? h("div", { class: "banner banner-ok", role: "status" }, icon("check"),
-          h("p", {}, "We filled in some details for you. Check them, then save or approve."))
-        : null,
+      notices,
       h("section", { class: "outline" },
         h("h2", {}, "Item details"),
         h("div", { class: "grid-2" },
@@ -249,20 +251,32 @@ export async function reviewView(root, reportId, revisionId) {
         : null,
       summary);
 
+    const checks = h("ul", { class: "list" });
+    const status = h("p", { class: "small", role: "status" }, note?.message || "Draft saved.");
+    const hints = h("ul", { class: "list" });
+    function renderFeedback() {
+      renderNotices();
+      const issues = review.issues;
+      mount(checks,
+        issues.length
+          ? issues.map((i) => h("li", { class: "list-item", style: "justify-content:flex-start" },
+            h("span", { class: "dot dot-error", "aria-hidden": "true" }),
+            h("span", {}, h("strong", { style: "display:block" }, LABELS[i.field] || "Report"),
+              h("span", { class: "small muted" }, i.message))))
+          : h("li", { class: "list-item", style: "justify-content:flex-start" },
+            h("span", { class: "dot dot-ok", "aria-hidden": "true" }),
+            h("span", {}, h("strong", { style: "display:block" }, "Ready to approve"),
+              h("span", { class: "small muted" }, "Every required detail is filled in."))));
+      mount(hints,
+        review.suggested_is_sensitive ? h("li", { class: "note" }, "The item itself may be sensitive, such as an ID card or medication.") : null,
+        review.suggested_has_sensitive_info ? h("li", { class: "note" }, "The description or photo may show personal information.") : null);
+      hints.hidden = !hints.childElementCount;
+    }
+
     const sidebar = h("aside", { class: "side" },
       h("section", { class: "panel" },
         h("h2", {}, canApprove ? "Before you approve" : "Checks"),
-        h("ul", { class: "list" },
-          issues.length
-            ? issues.map((i) => h("li", { class: "list-item", style: "justify-content:flex-start" },
-              h("span", { class: "dot dot-error", "aria-hidden": "true" }),
-              h("span", {}, h("strong", { style: "display:block" }, LABELS[i.field] || "Report"),
-                h("span", { class: "small muted" }, i.message))))
-            : h("li", { class: "list-item", style: "justify-content:flex-start" },
-              h("span", { class: "dot dot-ok", "aria-hidden": "true" }),
-              h("span", {}, h("strong", { style: "display:block" }, "Ready to approve"),
-                h("span", { class: "small muted" }, "Every required detail is filled in.")))),
-        note ? h("p", { class: "small", role: "status" }, note.message) : null,
+        checks, status,
         canApprove
           ? h("div", { class: "stack", style: "gap:10px" },
             h("button", { type: "button", class: "btn btn-dark btn-block", onclick: onApprove }, kind === "FOUND" ? "Approve record" : "Approve report"),
@@ -270,7 +284,7 @@ export async function reviewView(root, reportId, revisionId) {
           : h("button", { type: "button", class: "btn btn-ghost btn-block", onclick: onSave }, "Save changes")),
       officer ? classificationPanel() : null,
       h("p", { class: "small muted", style: "padding:0 8px" },
-        "Your draft is saved. You can leave and continue later from the report page."));
+        "Edits save automatically. Wait for “Draft saved” before leaving. Approval is always up to you."));
 
     function classificationPanel() {
       const selectSetting = (id, value) => h("select", { id },
@@ -280,17 +294,13 @@ export async function reviewView(root, reportId, revisionId) {
         : selectSetting("photo-sensitivity", classification.photo_sensitivity);
       classificationFields.report = sens;
       classificationFields.photo = photo;
-      const out = h("div");
-      const hints = [];
-      if (review.suggested_is_sensitive) hints.push("The item itself may be sensitive, such as an ID card or medication.");
-      if (review.suggested_has_sensitive_info) hints.push("The description or photo may show personal information.");
       return h("section", { class: "outline" },
         h("h2", { style: "font-size:18px" }, "Sensitivity"),
         h("p", { class: "small muted" }, "Suggestions are hints only. You decide what's cleared for suggestions and matching."),
-        hints.length ? h("ul", { class: "list" }, hints.map((t) => h("li", { class: "note" }, t))) : null,
+        hints,
         h("label", { class: "field", for: "sensitivity" }, "Report", sens),
         photo ? h("label", { class: "field", for: "photo-sensitivity" }, "Photo", photo) : null,
-        out,
+        classificationNote,
         h("button", { type: "button", class: "btn btn-ghost", onclick: async (e) => {
           const restore = busy(e.currentTarget, "Saving…");
           try {
@@ -305,7 +315,8 @@ export async function reviewView(root, reportId, revisionId) {
             if (detailsChanged()) {
               restore();
               mount(summary);
-              mount(out, h("p", { role: "status" }, "Classification saved. Your item edits still need saving."));
+              mount(classificationNote, h("p", { role: "status" }, "Classification saved. Your item edits still need saving."));
+              autosave.schedule();
               return;
             }
             await setReview(await api.review(reportId, revisionId));
@@ -318,8 +329,83 @@ export async function reviewView(root, reportId, revisionId) {
         } }, "Save classification"));
     }
 
-    const initialValues = Object.values(fields).map((field) => [field, field.value]);
-    const detailsChanged = () => initialValues.some(([field, value]) => field.value !== value);
+    let initial = formEditable();
+    const detailsChanged = () => !sameEditable(initial, formEditable());
+    const touched = new Set();
+    for (const name of ATTRS) {
+      fields[name].addEventListener("input", () => {
+        touched.add(name);
+        fields[name].closest("label").querySelector(".chip-suggested")?.remove();
+      });
+    }
+
+    // Update feedback in place. Replacing the form would steal focus, reset
+    // the caret and discard any edits made while the request was in flight.
+    function refresh() {
+      for (const name of ATTRS) {
+        const field = fields[name];
+        const label = field.closest("label");
+        const value = review.editable.attributes[name] ?? "";
+        if (text(field.value) !== text(value)) field.value = value;
+        mount(label.querySelector(".label-row"), LABELS[name], suggested(name));
+        label.querySelector(".note")?.remove();
+        const warning = flag(name);
+        if (warning) label.append(warning);
+      }
+      initial = formEditable();
+      renderFeedback();
+      showIssues(form, review.issues, summary, { focus: false });
+    }
+
+    async function saveInBackground(current) {
+      const editable = formEditable();
+      const preserve = touched.size === 0;
+      const pending = {};
+      for (const name of ATTRS) {
+        if (!touched.has(name) && baseline[name] === null && editable.attributes[name] !== null) {
+          pending[name] = editable.attributes[name];
+          editable.attributes[name] = null;
+        }
+      }
+      const previous = review;
+      const previousSensitivity = classification?.sensitivity;
+      const next = await api.save(reportId, revisionId, { edit_version: previous.edit_version, editable }, preserve);
+      await setReview(next);
+      if (!form.isConnected) return;
+      if (officer && classificationFields.report.value === previousSensitivity) {
+        classificationFields.report.value = classification.sensitivity;
+      }
+      if (!current()) return;
+      if (editable.description === previous.editable.description && Object.keys(pending).length) {
+        review = { ...next, requires_save: true, editable: { ...next.editable,
+          attributes: { ...next.editable.attributes, ...pending } } };
+      }
+      mount(classificationNote);
+      touched.clear();
+      refresh();
+    }
+
+    async function reviewInBackground(current) {
+      const next = await api.review(reportId, revisionId);
+      if (!current()) return;
+      if (next.edit_version !== review.edit_version) {
+        throw new ApiError(409, "This draft changed. Reload to see the current version.");
+      }
+      review = next;
+      refresh();
+    }
+
+    const autosave = draftAutosave({
+      form, sidebar, status, classificationChanged, save: saveInBackground,
+      review: reviewInBackground, handle: (error) => handle(error, false),
+    });
+    sidebar.addEventListener("input", () => {
+      if (detailsChanged()) autosave.schedule();
+      else {
+        autosave.cancel();
+        status.textContent = classificationChanged() ? "Unsaved sensitivity settings" : "Draft saved.";
+      }
+    });
 
     mount(root,
       h("div", { class: "page-head" },
@@ -329,7 +415,8 @@ export async function reviewView(root, reportId, revisionId) {
           h("p", {}, "Check every detail. Your edits always win over suggestions.")),
         steps(1)),
       h("div", { class: "split" }, form, sidebar));
-    if (issues.length) showIssues(form, issues, null);
+    renderFeedback();
+    if (review.issues.length) showIssues(form, review.issues, null);
   };
 
   function done(approval) {

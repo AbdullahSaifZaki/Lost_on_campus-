@@ -83,6 +83,16 @@ async def get_report(report_id: UUID, db: Database) -> models.Report:
     return await store.report(db, report_id)
 
 
+@router.delete("/reports/{report_id}", tags=["Reports"], status_code=204)
+async def delete_report(report_id: UUID, db: Database) -> Response:
+    """Remove the campus user's unresolved lost report from tracking and matching."""
+    cursor = await db.execute("select delete_lost_report(%s)", (report_id,))
+    row = await cursor.fetchone()
+    if not row or not row[0]:
+        raise store.Missing
+    return Response(status_code=204)
+
+
 @router.post("/reports/{report_id}/drafts", tags=["Reports"])
 async def start_edit(
     report_id: UUID, body: models.Edit, token: Token, request: Request

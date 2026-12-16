@@ -59,6 +59,7 @@ export const api = {
   options: () => request("GET", "/reports/options"),
   reports: (query) => request("GET", "/reports", { query }),
   report: (id) => request("GET", `/reports/${id}`),
+  deleteReport: (id) => request("DELETE", `/reports/${id}`),
   activity: (id) => request("GET", `/reports/${id}/activity`),
   photo: (id, revision) => request("GET", `/reports/${id}/revisions/${revision}/photo`),
   uploadPhoto(file) {
@@ -71,7 +72,10 @@ export const api = {
   startEdit: (id, approvedRevisionId) =>
     request("POST", `/reports/${id}/drafts`, { json: { approved_revision_id: approvedRevisionId } }),
   review: (id, revision) => request("POST", `/reports/${id}/drafts/${revision}/review`),
-  save: (id, revision, body) => request("PUT", `/reports/${id}/drafts/${revision}`, { json: body }),
+  save: (id, revision, body, preserveAttributes = false) =>
+    request("PUT", `/reports/${id}/drafts/${revision}`, {
+      json: body, query: preserveAttributes ? { preserve_attributes: true } : undefined,
+    }),
   approve: (id, revision, body) =>
     request("POST", `/reports/${id}/drafts/${revision}/approve`, { json: body }),
   classify: (id, revision, body) =>

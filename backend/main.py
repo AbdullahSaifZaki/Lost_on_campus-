@@ -241,8 +241,12 @@ def create_app(
         revision_id: UUID,
         request: ReviewedDraft,
         token: Token,
+        preserve_attributes: bool = False,
     ) -> Review:
-        return await reports().save(token, report_id, revision_id, request)
+        """Keep saved attributes unchanged for autosaves of other draft fields."""
+        return await reports().save(
+            token, report_id, revision_id, request, preserve_attributes=preserve_attributes
+        )
 
     @api.post(draft_path + "/approve", tags=["Reports"])
     async def approve(
@@ -262,7 +266,7 @@ def create_app(
         api.add_middleware(
             CORSMiddleware,
             allow_origins=origins,
-            allow_methods=["GET", "POST", "PUT"],
+            allow_methods=["GET", "POST", "PUT", "DELETE"],
             allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
             allow_credentials=False,
             max_age=600,

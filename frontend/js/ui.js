@@ -155,7 +155,7 @@ export function link(href, label, cls = "") {
 }
 
 // Show API field issues next to inputs with data-field, plus a list for the rest.
-export function showIssues(form, issues, summary) {
+export function showIssues(form, issues, summary, { focus = true } = {}) {
   form.querySelectorAll(".field-error").forEach((el) => el.remove());
   form.querySelectorAll("[aria-invalid]").forEach((el) => {
     el.removeAttribute("aria-invalid");
@@ -177,5 +177,5 @@ export function showIssues(form, issues, summary) {
     mount(summary, rest.length ? h("div", { class: "banner banner-error", role: "alert" }, icon("alert"), h("p", {}, rest.map((i) => i.message).join(" "))) : null);
   }
   const first = form.querySelector("[aria-invalid]");
-  if (first) first.focus();
+  if (first && focus) first.focus();
 }

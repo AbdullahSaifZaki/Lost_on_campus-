@@ -18,4 +18,6 @@ grant usage on schema public to loc_admin;
 \ir 005_draft_intake.sql
 \ir 006_embedding_provider_permanent.sql
 \ir 007_dashboard.sql
+\ir 008_delete_lost_report.sql
+\ir 009_draft_details.sql
 commit;

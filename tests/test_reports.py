@@ -182,6 +182,31 @@ class ReportsTests(unittest.TestCase):
             f"select status from campus.report_embeddings where revision_id='{revision}'"
         )
 
+    def test_autosave_keeps_suggestions_separate_from_reviewed_values(self):
+        initial = self.create().json()
+        path = self.path(initial)
+
+        def autosave(review):
+            return self.client.put(
+                path + "?preserve_attributes=true",
+                headers=self.headers(),
+                json={"edit_version": review["edit_version"], "editable": review["editable"]},
+            )
+
+        initial["editable"]["event_location"] = "Main entrance"
+        saved = autosave(initial).json()
+        self.assertIsNone(saved["editable"]["attributes"]["category"])
+        self.assertEqual(saved["editable"]["event_location"], "Main entrance")
+        self.assertEqual(autosave(initial).status_code, 409)
+        review = self.client.post(path + "/review", headers=self.headers()).json()
+        self.assertTrue(review["requires_save"])
+        self.assertEqual(review["editable"]["attributes"]["category"], "headphones")
+        manual = self.save(saved).json()
+        self.assertEqual(autosave(manual).status_code, 200)
+        review = self.client.post(path + "/review", headers=self.headers()).json()
+        self.assertFalse(review["requires_save"])
+        self.assertIsNone(review["editable"]["attributes"]["category"])
+
     def test_lost_review_save_and_competing_approvals(self):
         key = uuid4()
         review = self.create(key=key).json()

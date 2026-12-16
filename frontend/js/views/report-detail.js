@@ -32,6 +32,42 @@ function timeline(report) {
       i < at ? "✓ " : "", statusLabel(s))));
 }
 
+function deleteControl(id, title, pending) {
+  const error = h("div");
+  const open = h("button", { type: "button", class: "btn btn-delete", onclick: () => dialog.showModal() }, "Delete report");
+  const cancel = h("button", { type: "button", class: "btn btn-ghost", autofocus: true, onclick: () => dialog.close() }, "Cancel");
+  const confirm = h("button", { type: "button", class: "btn btn-danger", onclick: remove }, "Delete report");
+  const dialog = h("dialog", { class: "delete-dialog", "aria-labelledby": "delete-title", "aria-describedby": "delete-info",
+    oncancel: (e) => { if (confirm.disabled) e.preventDefault(); } },
+    h("div", { class: "stack" },
+      h("h2", { id: "delete-title" }, "Delete this report?"),
+      h("p", { id: "delete-info", class: "plain" },
+        pending
+          ? `“${title}” will disappear from your reports and security will stop looking for it. You can’t undo this.`
+          : `“${title}” will disappear from your drafts. You can’t undo this.`),
+      error,
+      h("div", { class: "row-end" }, cancel, confirm)));
+
+  async function remove() {
+    cancel.disabled = confirm.disabled = true;
+    confirm.setAttribute("aria-busy", "true");
+    try {
+      await api.deleteReport(id);
+      if (dialog.isConnected) {
+        dialog.close();
+        go("#/reports");
+      }
+    } catch (err) {
+      cancel.disabled = confirm.disabled = false;
+      confirm.removeAttribute("aria-busy");
+      const message = err.status === 409 ? new Error("This item has already been found or returned. You can no longer delete this report.") : err;
+      mount(error, errorBox(message, { onRetry: render }));
+      cancel.focus();
+    }
+  }
+  return h("div", { class: "stack" }, open, dialog);
+}
+
 export async function reportDetail(root, id) {
   mount(root, spinner());
   const officer = isOfficer();
@@ -46,7 +82,7 @@ export async function reportDetail(root, id) {
     button.disabled = true;
     try {
       const review = await api.startEdit(id, report.approved.revision_id);
-      rememberReview(review, { ...review.editable.attributes });
+      rememberReview(review);
       go(`#/review/${review.report_id}/${review.revision_id}`);
     } catch (error) {
       button.disabled = false;
@@ -104,6 +140,9 @@ export async function reportDetail(root, id) {
         FOUND: "Collect your item at the location above. Security will check it's yours before handing it over.",
         RETURNED: "This item is back with you. The report is kept in your history.",
       }[report.status] || "")));
+    if (!found && ["DRAFT", "AWAITING_APPROVAL", "PENDING"].includes(report.status)) {
+      side.append(deleteControl(id, title, report.status === "PENDING"));
+    }
   }
 
   mount(root,
