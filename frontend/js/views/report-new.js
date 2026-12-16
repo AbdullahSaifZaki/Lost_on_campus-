@@ -119,24 +119,21 @@ export async function newReport(root) {
 
   mount(root,
     h("div", { class: "page-head" },
-      h("div", {}, h("h1", {}, officer ? "Register a found item" : "Report a lost item"),
-        h("p", {}, "Your draft is saved as soon as you continue, so nothing is lost if suggestions fail.")),
+      h("div", {}, h("h1", {}, officer ? "Register a found item" : "Report a lost item")),
       steps(0)),
     h("div", { class: "split" },
       form,
-      h("aside", { class: "side" },
+      officer ? null : h("aside", { class: "side" },
         h("section", { class: "panel" },
           h("h2", {}, "What happens next"),
           h("ol", { class: "list" },
             [["--lavender", "We suggest a category, colour, brand and distinctive features."],
-              ["--turquoise", officer ? "You check the details and approve the record." : "You correct anything that's wrong and approve."],
-              ["--navy", officer ? "The item is held by security and can be matched." : "Security compares it with found items and alerts you here."]]
+              ["--turquoise", "You correct anything that's wrong and approve."],
+              ["--navy", "Security compares it with found items and alerts you here."]]
               .map(([tone, line], i) => h("li", { class: "row", style: "flex-wrap:nowrap;align-items:flex-start" },
                 h("span", { class: "circle", style: `width:32px;height:32px;background:var(${tone});${tone === "--navy" ? "color:#fff;" : ""}font-weight:800`, "aria-hidden": "true" }, String(i + 1)),
                 h("span", {}, line))))),
         h("section", { class: "panel-navy" },
           h("h2", { class: "row", style: "font-size:18px" }, icon("lock"), "What we use for suggestions"),
-          h("p", {}, officer
-            ? "Only the description and a photo you clear. Finder information, location and time are never sent."
-            : "Only the description and, if it's cleared, the photo. Your name, contact details and the location and time are never sent.")))));
+          h("p", {}, "Only the description and, if it's cleared, the photo. Your name, contact details and the location and time are never sent.")))));
 }

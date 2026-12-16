@@ -54,7 +54,7 @@ The separate `campus-demo` Compose project requires Compose 2.24.4 or newer. Run
 ./deployment/campus demo ps
 ```
 
-An empty demo database gets six sample reports on deployment. Changes survive restarts. The demo database, demo secrets and uploaded demo photos are excluded from the production backup. For private viewing, forward port 8081 over SSH and open [the demo](http://127.0.0.1:8081/). Use the two buttons above the navigation to switch dashboards. The officer dashboard also opens directly at [the officer view](http://127.0.0.1:8081/?view=officer).
+The first installation creates six sample reports. Clearing the demo leaves both dashboards empty across restarts and subsequent deployments. The demo database, demo secrets and uploaded demo photos are excluded from the production backup. For private viewing, forward port 8081 over SSH and open [the demo](http://127.0.0.1:8081/). Use the two buttons above the navigation to switch dashboards. The officer dashboard also opens directly at [the officer view](http://127.0.0.1:8081/?view=officer).
 
 To publish **only the shared demo** temporarily, run
 

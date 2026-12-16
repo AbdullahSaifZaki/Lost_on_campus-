@@ -103,7 +103,8 @@ PY
       "${compose[@]}" --profile matching stop worker
     fi
     "${compose[@]}" up -d --wait --wait-timeout 150
-    if [[ $mode == demo && $("${admin[@]}" -Atc "SELECT count(*) FROM campus.reports") == 0 ]]; then
+    # A cleared workspace should stay empty across routine deployments.
+    if [[ $mode == demo && $schema == f ]]; then
       "${compose[@]}" exec -T api python -m demo.seed
     fi
     ;;
