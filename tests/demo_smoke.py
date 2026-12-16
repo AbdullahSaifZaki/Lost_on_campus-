@@ -20,6 +20,10 @@ def check(base):
                 ("Your reports", None),
             ):
                 expect(page.locator("h1")).to_have_text(title, timeout=15000)
+                expect(page.get_by_text("Live demo", exact=True)).to_have_count(0)
+                expect(page.get_by_text("Shared workspace", exact=False)).to_have_count(0)
+                expected_name = "Mehmet Kaya" if title == "Security desk" else "Elif Yılmaz"
+                expect(page.locator(".account-name strong")).to_have_text(expected_name)
                 expect(page.get_by_role("button", name="Sign in")).to_have_count(0)
                 expect(page.get_by_role("button", name="Sign out")).to_have_count(0)
                 expect(page.locator('.demo-roles button[aria-pressed="true"]')).to_have_count(1)

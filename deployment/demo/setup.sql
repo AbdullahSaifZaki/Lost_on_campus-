@@ -4,9 +4,10 @@ DO $$ BEGIN
 END $$;
 SET LOCAL ROLE loc_admin;
 INSERT INTO campus.users(auth0_sub, role, name) VALUES
-    ('demo-campus', 'CAMPUS_USER', 'Sam Rivera'),
-    ('demo-officer', 'SECURITY_OFFICER', 'Jordan Ellis')
-ON CONFLICT (auth0_sub) DO NOTHING;
+    ('demo-campus', 'CAMPUS_USER', 'Elif Yılmaz'),
+    ('demo-officer', 'SECURITY_OFFICER', 'Mehmet Kaya')
+ON CONFLICT (auth0_sub) DO UPDATE SET name = EXCLUDED.name
+WHERE users.name IS DISTINCT FROM EXCLUDED.name;
 
 CREATE OR REPLACE FUNCTION campus.demo_assign() RETURNS trigger LANGUAGE plpgsql
 SET search_path=pg_catalog,campus,pg_temp AS $$

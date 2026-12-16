@@ -50,7 +50,7 @@ export function getToken() {
 }
 
 export async function getProfile() {
-  if (config.demo) return { name: officer ? "Jordan Ellis" : "Sam Rivera" };
+  if (config.demo) return { name: officer ? "Mehmet Kaya" : "Elif Yılmaz" };
   const user = await client.getUser();
   return { name: user?.name || user?.nickname || user?.email || "" };
 }

@@ -168,6 +168,21 @@ class Dashboard(unittest.TestCase):
     def test_officer_search(self):
         self.check_search(True)
 
+    def test_officer_registration_navigation(self):
+        page = self.page
+        page.set_viewport_size({"width": 375, "height": 800})
+        page.goto(self.origin + "/")
+        nav = page.get_by_role("navigation", name="Main")
+        register = nav.get_by_role("link", name="Register found item")
+        register.click()
+        expect(page.get_by_role("heading", name="Register a found item")).to_be_visible()
+        expect(register).to_have_attribute("aria-current", "page")
+        expect(register).to_be_in_viewport(ratio=1)
+        self.login(self.owner)
+        page.reload()
+        expect(nav.get_by_role("link", name="Report a lost item")).to_be_visible()
+        expect(register).to_have_count(0)
+
     def test_autosave_then_suggest_without_approving(self):
         self.login(self.owner)
         page = self.page

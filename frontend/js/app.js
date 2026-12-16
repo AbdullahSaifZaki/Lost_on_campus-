@@ -26,6 +26,7 @@ const NAV = {
   SECURITY_OFFICER: [
     ["#/", "Overview"],
     ["#/reports", "Found items"],
+    ["#/report/new", "Register found item"],
     ["#/matches", "Match review"],
     ["#/collections", "Collections"],
   ],
@@ -52,9 +53,6 @@ function initials(name) {
 function demoBar() {
   const views = [["campus", "Campus user"], ["officer", "Security officer"]];
   return h("aside", { class: "demo-bar", "aria-label": "Shared demo" },
-    h("div", { class: "demo-info" },
-      h("strong", {}, "Live demo"),
-      h("span", {}, "Shared workspace · Use sample data and photos only")),
     h("div", { class: "demo-roles", role: "group", "aria-label": "Choose dashboard" },
       views.map(([view, label]) => {
         const selected = isOfficer() === (view === "officer");
@@ -78,7 +76,7 @@ function header(active) {
     { class: "topbar" },
     h("a", { href: "#/", class: "wordmark", "aria-label": "Lost on Campus, overview" },
       "L", h("span", { class: "o1" }, "O"), "ST ", h("span", { class: "o2" }, "O"), "N CAMPUS"),
-    h("nav", { class: "nav", "aria-label": "Main" }, nav),
+    h("nav", { class: officer ? "nav officer-nav" : "nav", "aria-label": "Main" }, nav),
     h(
       "div",
       { class: "account" },
