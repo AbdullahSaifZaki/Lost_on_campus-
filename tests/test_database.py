@@ -20,7 +20,7 @@ def admin(sql):
     if os.environ.get("LOC_TEST_SOCKET"):
         command = ["psql", "-h", os.environ["LOC_TEST_SOCKET"], "-U", "postgres", "-d", "campus"]
     else:
-        command = ["docker", "compose", "-p", "loc-test", "exec", "-T", "db",
+        command = ["docker", "compose", "-p", os.getenv("D4_COMPOSE_PROJECT", "loc-test"), "exec", "-T", "db",
                    "sh", "-c", 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -U postgres -d campus "$@"', "sh"]
     return subprocess.run(command + ["-XAtq", "-v", "ON_ERROR_STOP=1"], input=sql,
                           text=True, capture_output=True, check=True).stdout.strip()

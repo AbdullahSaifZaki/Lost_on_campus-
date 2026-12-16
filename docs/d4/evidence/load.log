@@ -1,0 +1,57 @@
+Lost on Campus / D4 / load
+test/d4-test-plan-implementation @ 64d837af8d5cd339288303829ce02b5827c8a4c6
+Source changes: none
+connection.py SHA256 2f77e9136ad43794c1c1b43bdce58b5020dd1ae62a16fdf7b6fa9d92f0a635e1
+2026-12-15T19:54:18.408144+00:00 | Python 3.14.11
+python tests/d4/run.py load --out docs\d4\evidence
+$ docker context inspect --format {{.Endpoints.docker.Host}}
+npipe:////./pipe/dockerDesktopLinuxEngine
+exit 0
+$ docker ps -aq --filter label=com.docker.compose.project=loc-d4-99663dc6652d
+exit 0
+$ docker network ls -q --filter label=com.docker.compose.project=loc-d4-99663dc6652d
+exit 0
+$ docker volume ls -q --filter label=com.docker.compose.project=loc-d4-99663dc6652d
+exit 0
+pgvector/pgvector:1.0.0-pg18-bookworm@sha256:a4ef0e037c156e06c65a59e5633ef42cb70bf7c4008a48b2d36ebad76aa34784 | tmpfs | localhost only
+$ docker compose -p loc-d4-99663dc6652d up -d --wait db
+ Network loc-d4-99663dc6652d_default Creating
+ Network loc-d4-99663dc6652d_default Created
+ Container loc-d4-99663dc6652d-db-1 Creating
+ Container loc-d4-99663dc6652d-db-1 Created
+ Container loc-d4-99663dc6652d-db-1 Starting
+ Container loc-d4-99663dc6652d-db-1 Started
+ Container loc-d4-99663dc6652d-db-1 Waiting
+ Container loc-d4-99663dc6652d-db-1 Healthy
+exit 0
+$ docker compose -p loc-d4-99663dc6652d port db 5432
+127.0.0.1:51835
+exit 0
+$ docker compose -p loc-d4-99663dc6652d exec -T -e APP_DB_PASSWORD -e WORKER_DB_PASSWORD -e CONTEXT_KEY db sh -c "PGPASSWORD=\"$POSTGRES_PASSWORD\" exec psql -U postgres -d campus \"$@\"" sh -XAtq -v ON_ERROR_STOP=1 -f /migrations/install.psql
+exit 0
+$ docker compose -p loc-d4-99663dc6652d exec -T -e APP_DB_PASSWORD -e WORKER_DB_PASSWORD -e CONTEXT_KEY db sh -c "PGPASSWORD=\"$POSTGRES_PASSWORD\" exec psql -U postgres -d campus \"$@\"" sh -XAtq -v ON_ERROR_STOP=1 -c "show server_version; select extversion from pg_extension where extname='vector'; select count(*) from campus.users;"
+18.7 (Debian 18.7-1.pgdg12+5)
+1.0.0
+0
+exit 0
+$ docker compose -p loc-d4-99663dc6652d exec -T -e APP_DB_PASSWORD -e WORKER_DB_PASSWORD -e CONTEXT_KEY db sh -c "PGPASSWORD=\"$POSTGRES_PASSWORD\" exec psql -U postgres -d campus \"$@\"" sh -XAtq -v ON_ERROR_STOP=1 -c "select to_regclass('campus.embedding_states') is not null, to_regprocedure('campus.start_edit(uuid,uuid)') is not null, to_regprocedure('campus.retry_embedding(uuid,uuid)') is not null, to_regprocedure('campus.report_activity(uuid)') is not null;"
+t|t|t|t
+exit 0
+$ python -m tests.d4.load
+Locust 2.48.0 | 5 users/s | 30 s per plateau | localhost
+{"users": 1, "total": 40, "success": 40, "failed": 0, "mean": 256.65881499880925, "median": 248.20304999593645, "p90": 344.1952000139281, "p95": 350.7893999922089, "p99": 367.8127000166569, "minimum": 121.64450000273064, "maximum": 367.8127000166569, "rps": 1.3333333333333333, "error_pct": 0.0, "within_pct": 100.0, "passed": true}
+{"users": 10, "total": 273, "success": 273, "failed": 0, "mean": 589.0079641027287, "median": 579.8281999886967, "p90": 806.0464000154752, "p95": 833.3902999875136, "p99": 915.2584999974351, "minimum": 160.6984999962151, "maximum": 933.5282999963965, "rps": 9.1, "error_pct": 0.0, "within_pct": 100.0, "passed": true}
+{"users": 25, "total": 454, "success": 454, "failed": 0, "mean": 1137.7096178419354, "median": 1141.119849999086, "p90": 1430.838500004029, "p95": 1527.9691999894567, "p99": 1869.3849999981467, "minimum": 207.55799999460578, "maximum": 1915.0246000208426, "rps": 15.133333333333333, "error_pct": 0.0, "within_pct": 100.0, "passed": true}
+{"users": 50, "total": 477, "success": 477, "failed": 0, "mean": 2670.6757750520796, "median": 2579.906500002835, "p90": 3041.7704000137746, "p95": 3276.866500003962, "p99": 3454.9213999998756, "minimum": 2293.0870999989565, "maximum": 3555.0508000014815, "rps": 15.9, "error_pct": 0.0, "within_pct": 100.0, "passed": false}
+Local threshold result: FAIL
+Committed synthetic drafts including ramp and drain: 1476
+exit 2
+$ docker compose -p loc-d4-99663dc6652d down
+ Container loc-d4-99663dc6652d-db-1 Stopping
+ Container loc-d4-99663dc6652d-db-1 Stopped
+ Container loc-d4-99663dc6652d-db-1 Removing
+ Container loc-d4-99663dc6652d-db-1 Removed
+ Network loc-d4-99663dc6652d_default Removing
+ Network loc-d4-99663dc6652d_default Removed
+exit 0
+load FAIL | exit 2

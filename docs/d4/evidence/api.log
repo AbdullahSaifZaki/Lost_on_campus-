@@ -1,0 +1,94 @@
+Lost on Campus / D4 / api
+test/d4-test-plan-implementation @ 64d837af8d5cd339288303829ce02b5827c8a4c6
+Source changes: none
+connection.py SHA256 2f77e9136ad43794c1c1b43bdce58b5020dd1ae62a16fdf7b6fa9d92f0a635e1
+2026-12-15T19:50:43.247568+00:00 | Python 3.14.11
+python tests/d4/run.py api --out docs\d4\evidence
+$ docker context inspect --format {{.Endpoints.docker.Host}}
+npipe:////./pipe/dockerDesktopLinuxEngine
+exit 0
+$ docker ps -aq --filter label=com.docker.compose.project=loc-d4-061c0eed1b1c
+exit 0
+$ docker network ls -q --filter label=com.docker.compose.project=loc-d4-061c0eed1b1c
+exit 0
+$ docker volume ls -q --filter label=com.docker.compose.project=loc-d4-061c0eed1b1c
+exit 0
+pgvector/pgvector:1.0.0-pg18-bookworm@sha256:a4ef0e037c156e06c65a59e5633ef42cb70bf7c4008a48b2d36ebad76aa34784 | tmpfs | localhost only
+$ docker compose -p loc-d4-061c0eed1b1c up -d --wait db
+ Network loc-d4-061c0eed1b1c_default Creating
+ Network loc-d4-061c0eed1b1c_default Created
+ Container loc-d4-061c0eed1b1c-db-1 Creating
+ Container loc-d4-061c0eed1b1c-db-1 Created
+ Container loc-d4-061c0eed1b1c-db-1 Starting
+ Container loc-d4-061c0eed1b1c-db-1 Started
+ Container loc-d4-061c0eed1b1c-db-1 Waiting
+ Container loc-d4-061c0eed1b1c-db-1 Healthy
+exit 0
+$ docker compose -p loc-d4-061c0eed1b1c port db 5432
+127.0.0.1:49961
+exit 0
+$ docker compose -p loc-d4-061c0eed1b1c exec -T -e APP_DB_PASSWORD -e WORKER_DB_PASSWORD -e CONTEXT_KEY db sh -c "PGPASSWORD=\"$POSTGRES_PASSWORD\" exec psql -U postgres -d campus \"$@\"" sh -XAtq -v ON_ERROR_STOP=1 -f /migrations/install.psql
+exit 0
+$ docker compose -p loc-d4-061c0eed1b1c exec -T -e APP_DB_PASSWORD -e WORKER_DB_PASSWORD -e CONTEXT_KEY db sh -c "PGPASSWORD=\"$POSTGRES_PASSWORD\" exec psql -U postgres -d campus \"$@\"" sh -XAtq -v ON_ERROR_STOP=1 -c "show server_version; select extversion from pg_extension where extname='vector'; select count(*) from campus.users;"
+18.7 (Debian 18.7-1.pgdg12+5)
+1.0.0
+0
+exit 0
+$ docker compose -p loc-d4-061c0eed1b1c exec -T -e APP_DB_PASSWORD -e WORKER_DB_PASSWORD -e CONTEXT_KEY db sh -c "PGPASSWORD=\"$POSTGRES_PASSWORD\" exec psql -U postgres -d campus \"$@\"" sh -XAtq -v ON_ERROR_STOP=1 -c "select to_regclass('campus.embedding_states') is not null, to_regprocedure('campus.start_edit(uuid,uuid)') is not null, to_regprocedure('campus.retry_embedding(uuid,uuid)') is not null, to_regprocedure('campus.report_activity(uuid)') is not null;"
+t|t|t|t
+exit 0
+$ python -m tests.d4.suite tests.test_tpi_api -v
+test_021_create_loss (tests.test_tpi_api.CampusAPI.test_021_create_loss) ... ok
+test_022_concurrent_create_and_conflict (tests.test_tpi_api.CampusAPI.test_022_concurrent_create_and_conflict) ... ok
+test_023_reject_missing_inputs (tests.test_tpi_api.CampusAPI.test_023_reject_missing_inputs) ... ok
+test_024_found_role_and_custody (tests.test_tpi_api.CampusAPI.test_024_found_role_and_custody) ... ok
+test_025_anonymous_operations (tests.test_tpi_api.CampusAPI.test_025_anonymous_operations) ... ok
+test_026_invalid_or_inactive_account (tests.test_tpi_api.CampusAPI.test_026_invalid_or_inactive_account) ... ok
+test_027_review_same_revision (tests.test_tpi_api.CampusAPI.test_027_review_same_revision) ... ok
+test_028_foreign_and_missing_drafts (tests.test_tpi_api.CampusAPI.test_028_foreign_and_missing_drafts) ... ok
+test_029_save_corrections (tests.test_tpi_api.CampusAPI.test_029_save_corrections) ... ok
+test_030_concurrent_edit_version (tests.test_tpi_api.CampusAPI.test_030_concurrent_edit_version) ... ok
+test_031_invalid_replacement (tests.test_tpi_api.CampusAPI.test_031_invalid_replacement) ... ok
+test_032_approval_requires_save_and_is_idempotent (tests.test_tpi_api.CampusAPI.test_032_approval_requires_save_and_is_idempotent) ... ok
+test_033_no_finder_no_registration (tests.test_tpi_api.CampusAPI.test_033_no_finder_no_registration) ... ok
+test_034_approve_found_with_audit (tests.test_tpi_api.CampusAPI.test_034_approve_found_with_audit) ... ok
+test_035_closed_revision (tests.test_tpi_api.CampusAPI.test_035_closed_revision) ... ok
+test_036_openapi_report_contract (tests.test_tpi_api.CampusAPI.test_036_openapi_report_contract) ... ok
+test_037_openapi_method (tests.test_tpi_api.CampusAPI.test_037_openapi_method) ... ok
+test_038_location_and_duplicate (tests.test_tpi_api.CampusAPI.test_038_location_and_duplicate) ... ok
+test_039_alert_scope_and_read_state (tests.test_tpi_api.CampusAPI.test_039_alert_scope_and_read_state) ... ok
+test_040_verified_collection (tests.test_tpi_api.CampusAPI.test_040_verified_collection) ... ok
+test_087_stale_decision (tests.test_tpi_api.CampusAPI.test_087_stale_decision) ... ok
+test_088_move_item (tests.test_tpi_api.CampusAPI.test_088_move_item) ... ok
+test_089_missing_storage (tests.test_tpi_api.CampusAPI.test_089_missing_storage) ... ok
+test_090_oversized_credential (tests.test_tpi_api.CampusAPI.test_090_oversized_credential) ... ok
+test_091_owner_detail (tests.test_tpi_api.CampusAPI.test_091_owner_detail) ... ok
+test_092_hidden_detail (tests.test_tpi_api.CampusAPI.test_092_hidden_detail) ... ok
+test_093_ranked_revisions (tests.test_tpi_api.CampusAPI.test_093_ranked_revisions) ... ok
+test_094_ineligible_loss (tests.test_tpi_api.CampusAPI.test_094_ineligible_loss) ... ok
+test_095_confirm_pair (tests.test_tpi_api.CampusAPI.test_095_confirm_pair) ... ok
+test_096_reject_pair (tests.test_tpi_api.CampusAPI.test_096_reject_pair) ... ok
+test_097_invalid_decisions (tests.test_tpi_api.CampusAPI.test_097_invalid_decisions) ... ok
+test_098_parallel_confirmation (tests.test_tpi_api.CampusAPI.test_098_parallel_confirmation) ... ok
+test_099_alert_privacy (tests.test_tpi_api.CampusAPI.test_099_alert_privacy) ... ok
+test_100_mark_read (tests.test_tpi_api.CampusAPI.test_100_mark_read) ... ok
+test_101_required_proof (tests.test_tpi_api.CampusAPI.test_101_required_proof) ... ok
+test_102_denied_return (tests.test_tpi_api.CampusAPI.test_102_denied_return) ... ok
+test_103_receipt_and_audit (tests.test_tpi_api.CampusAPI.test_103_receipt_and_audit) ... ok
+test_104_all_bearer_challenges (tests.test_tpi_api.CampusAPI.test_104_all_bearer_challenges) ... ok
+test_105_returned_loss_locked (tests.test_tpi_api.CampusAPI.test_105_returned_loss_locked) ... ok
+
+----------------------------------------------------------------------
+Ran 39 tests in 59.192s
+
+OK
+exit 0
+$ docker compose -p loc-d4-061c0eed1b1c down
+ Container loc-d4-061c0eed1b1c-db-1 Stopping
+ Container loc-d4-061c0eed1b1c-db-1 Stopped
+ Container loc-d4-061c0eed1b1c-db-1 Removing
+ Container loc-d4-061c0eed1b1c-db-1 Removed
+ Network loc-d4-061c0eed1b1c_default Removing
+ Network loc-d4-061c0eed1b1c_default Removed
+exit 0
+api PASS | exit 0
