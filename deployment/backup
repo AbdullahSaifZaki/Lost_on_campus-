@@ -1,0 +1,19 @@
+#!/bin/bash
+set -euo pipefail
+cd /opt/lost-on-campus
+umask 077
+mountpoint -q /srv/storage
+export RESTIC_REPOSITORY=/srv/storage/lost-on-campus-restic
+export RESTIC_PASSWORD_FILE=/root/.config/lost-on-campus/restic.key
+# Never write plaintext dumps into the Restic repository or /home.
+dump=/var/lib/lost-on-campus/backup
+install -m 700 -d "$dump"
+trap 'rm -f "$dump/roles.sql" "$dump/campus.dump"' EXIT
+db() {
+  ./deployment/campus exec -T db sh -c 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec "$@"' sh "$@"
+}
+db pg_dumpall -U postgres --roles-only > "$dump/roles.sql"
+db pg_dump -U postgres -Fc -C campus > "$dump/campus.dump"
+db pg_restore --list < "$dump/campus.dump" >/dev/null
+restic backup --tag campus --exclude /opt/lost-on-campus/demo-media --exclude /opt/lost-on-campus/.env.demo "$dump" /opt/lost-on-campus
+restic forget --tag campus --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune

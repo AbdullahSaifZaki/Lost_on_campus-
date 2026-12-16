@@ -1,0 +1,17 @@
+FROM python:3.14.11-slim-bookworm@sha256:b295aff0442bf828c71e01c8e6f4eab2076635fd84acc31099132efda6baffb7 AS sdk
+RUN python - <<'PY'
+import base64, hashlib, io, pathlib, tarfile, urllib.request
+url = "https://registry.npmjs.org/@auth0/auth0-spa-js/-/auth0-spa-js-2.31.0.tgz"
+data = urllib.request.urlopen(url, timeout=60).read()
+if hashlib.sha512(data).digest() != base64.b64decode("/9HaDEuJtOm15IB1EyXMyvYr1b2IMzg6TvnVKgB0B592h9or2SH9/6w4vJnR2NkKoKYLk7aL9fQrTVIfHhHSNQ=="):
+    raise ValueError("Auth0 SDK integrity failure")
+with tarfile.open(fileobj=io.BytesIO(data)) as archive:
+    for member in ["dist/auth0-spa-js.production.js", "LICENSE"]:
+        pathlib.Path(member.split("/")[-1]).write_bytes(archive.extractfile("package/" + member).read())
+PY
+FROM nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+COPY --chmod=644 deployment/nginx.conf /etc/nginx/nginx.conf
+COPY --chown=nginx:nginx frontend/ /web/
+COPY --from=sdk /auth0-spa-js.production.js /LICENSE /web/vendor/
+USER nginx
+ENTRYPOINT ["nginx","-g","daemon off;"]

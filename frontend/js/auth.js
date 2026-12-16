@@ -3,13 +3,16 @@
 import { config } from "./config.js";
 
 let client = null;
+const officer = new URLSearchParams(location.search).get("view") === "officer";
 
 export function isConfigured() {
+  if (config.demo) return true;
   const { domain, clientId, audience } = config.auth0;
   return Boolean(domain && clientId && audience);
 }
 
 export async function initAuth() {
+  if (config.demo) return true;
   if (!window.auth0 || typeof window.auth0.createAuth0Client !== "function") {
     throw new Error("sdk-missing");
   }
@@ -31,6 +34,7 @@ export async function initAuth() {
 }
 
 export function signIn() {
+  if (config.demo) return window.location.reload();
   return client.loginWithRedirect({ appState: { returnTo: window.location.hash || "#/" } });
 }
 
@@ -41,10 +45,12 @@ export function signOut() {
 }
 
 export function getToken() {
+  if (config.demo) return officer ? "demo-officer" : "demo-campus";
   return client.getTokenSilently();
 }
 
 export async function getProfile() {
+  if (config.demo) return { name: officer ? "Jordan Ellis" : "Sam Rivera" };
   const user = await client.getUser();
   return { name: user?.name || user?.nickname || user?.email || "" };
 }

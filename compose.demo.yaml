@@ -1,0 +1,44 @@
+# Applied only by deployment/campus demo with an independent Compose project.
+name: campus-demo
+services:
+  db:
+    mem_limit: 512m
+  api:
+    image: campus-demo-api:local
+    command: [python, -m, uvicorn, demo.api:app, --host, 0.0.0.0, --port, "8000", --root-path, /api, --no-access-log, --no-proxy-headers, --limit-concurrency, "32"]
+    environment:
+      AUTH0_ISSUER: ""
+      AUTH0_AUDIENCE: ""
+      OPENAI_API_KEY: ""
+      EXTRACTOR_MODEL: ""
+      BLOB_READ_WRITE_TOKEN: ""
+      PHOTO_ACTOR_LIMIT_BYTES: "134217728"
+    volumes:
+      - ./demo-media:/data
+      - ./deployment/demo:/app/demo:ro
+    mem_limit: 768m
+    cpus: 1.5
+  worker:
+    image: campus-demo-api:local
+    command: [python, -m, demo.worker]
+    environment:
+      OPENAI_API_KEY: ""
+    volumes:
+      - ./deployment/demo:/app/demo:ro
+    mem_limit: 512m
+  web:
+    image: campus-demo-web:local
+    volumes:
+      - ./deployment/demo/limits.conf:/etc/nginx/limits/demo.conf:ro
+      - ./deployment/demo/config.js:/web/js/config.js:ro
+    ports: !override ["127.0.0.1:8081:8080"]
+  tunnel:
+    profiles: !override [quick]
+    command: [tunnel, --no-autoupdate, --protocol, http2, --url, "http://web:8080"]
+    restart: "no"
+    secrets: !reset []
+networks:
+  app:
+    internal: true
+  jobs:
+    internal: true

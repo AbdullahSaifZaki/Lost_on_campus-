@@ -20,6 +20,7 @@ const FALLBACK = {
   413: "The photo is larger than 10 MB.",
   415: "Use a JPEG, PNG or WebP photo.",
   422: "Check the highlighted fields.",
+  429: "Too many changes at once. Wait a moment and try again.",
 };
 
 async function request(method, path, { json, form, query, headers = {} } = {}) {

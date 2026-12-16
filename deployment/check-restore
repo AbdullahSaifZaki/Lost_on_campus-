@@ -1,0 +1,32 @@
+#!/bin/bash
+# Exercise the latest backup in a throwaway instance, never the running database.
+set -euo pipefail
+umask 077
+mountpoint -q /srv/storage
+export RESTIC_REPOSITORY=/srv/storage/lost-on-campus-restic
+export RESTIC_PASSWORD_FILE=/root/.config/lost-on-campus/restic.key
+testdir=$(mktemp -d /var/tmp/campus-restore.XXXXXXXX)
+container=
+cleanup() {
+  if [[ -n $container ]]; then docker rm -fv "$container" >/dev/null; fi
+  rm -rf -- "$testdir"
+}
+trap cleanup EXIT
+restic restore latest --tag campus --target "$testdir" --verify
+cd "$testdir"
+test -s opt/lost-on-campus/.env.production
+image=$(docker inspect -f '{{.Config.Image}}' campus-db-1)
+export POSTGRES_PASSWORD=$(openssl rand -hex 32)
+container=$(docker run -d --network none -e POSTGRES_USER=restore_admin -e POSTGRES_PASSWORD "$image" postgres -c listen_addresses=)
+for i in {1..60}; do
+  if docker exec "$container" sh -c 'test "$(cat /proc/1/comm)" = postgres && pg_isready -U restore_admin -d postgres' >/dev/null; then break; fi
+  sleep 1
+done
+dump=var/lib/lost-on-campus/backup
+docker exec -i "$container" psql -Xq -v ON_ERROR_STOP=1 -U restore_admin -d postgres < "$dump/roles.sql"
+docker exec -i "$container" pg_restore -e -C -U restore_admin -d postgres < "$dump/campus.dump"
+docker exec -i "$container" psql -X -v ON_ERROR_STOP=1 -U restore_admin -d campus <<'SQL'
+SELECT 'campus.delete_lost_report(uuid)'::regprocedure, 'campus.save_draft_details(uuid,uuid,integer,jsonb)'::regprocedure;
+SET ROLE loc_app;
+SELECT count(*) AS visible_without_login FROM campus.reports;
+SQL
