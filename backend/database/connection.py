@@ -32,8 +32,10 @@ def _keys(issuer: str) -> jwt.PyJWKClient:
 def _subject(token: str) -> str:
     issuer = os.environ["AUTH0_ISSUER"]
     audience = os.environ["AUTH0_AUDIENCE"]
-    if not audience or not token or len(token) > 16384:
-        raise PermissionError("Missing audience or invalid access token")
+    if not audience:
+        raise PermissionError("Missing audience")
+    if not token or len(token) > 16384:
+        raise jwt.InvalidTokenError("Invalid access token")
     key = _keys(issuer).get_signing_key_from_jwt(token).key
     claims = jwt.decode(
         token,

@@ -1,0 +1,68 @@
+Lost on Campus / D4 / unit
+test/d4-test-plan-implementation @ 64d837af8d5cd339288303829ce02b5827c8a4c6
+Source changes: none
+connection.py SHA256 2f77e9136ad43794c1c1b43bdce58b5020dd1ae62a16fdf7b6fa9d92f0a635e1
+2026-12-15T19:50:43.495772+00:00 | Python 3.14.11
+python tests/d4/run.py unit --out docs\d4\evidence
+$ python -m coverage run --source=backend -m tests.d4.suite tests.test_tpi_unit -v
+test_018_limit_validation_details (tests.test_tpi_unit.ErrorMappingTests.test_018_limit_validation_details) ... ok
+test_019_hide_dependency_errors (tests.test_tpi_unit.ErrorMappingTests.test_019_hide_dependency_errors) ... ok
+test_020_credentials_challenge (tests.test_tpi_unit.ErrorMappingTests.test_020_credentials_challenge) ... ok
+test_005_timestamp_offset (tests.test_tpi_unit.FormTests.test_005_timestamp_offset) ... ok
+test_006_strict_version_bounds (tests.test_tpi_unit.FormTests.test_006_strict_version_bounds) ... ok
+test_007_photo_limits (tests.test_tpi_unit.FormTests.test_007_photo_limits) ... ok
+test_008_missing_is_not_explicit_null (tests.test_tpi_unit.FormTests.test_008_missing_is_not_explicit_null) ... ok
+test_001_valid_subject (tests.test_tpi_unit.IdentityTests.test_001_valid_subject) ... ok
+test_002_invalid_claims (tests.test_tpi_unit.IdentityTests.test_002_invalid_claims) ... ok
+test_003_subject_boundaries (tests.test_tpi_unit.IdentityTests.test_003_subject_boundaries) ... ok
+test_004_key_outage (tests.test_tpi_unit.IdentityTests.test_004_key_outage) ... ok
+test_015_filtered_input_limit (tests.test_tpi_unit.PrivacyTests.test_015_filtered_input_limit) ... ok
+test_016_invalid_filter_results (tests.test_tpi_unit.PrivacyTests.test_016_invalid_filter_results) ... ok
+test_017_sensitive_input_bypasses_adapters (tests.test_tpi_unit.PrivacyTests.test_017_sensitive_input_bypasses_adapters) ... ok
+test_009_respect_human_choices (tests.test_tpi_unit.ReviewTests.test_009_respect_human_choices) ... ok
+test_010_missing_normalization (tests.test_tpi_unit.ReviewTests.test_010_missing_normalization) ... ok
+test_011_refusal_keeps_issues (tests.test_tpi_unit.ReviewTests.test_011_refusal_keeps_issues) ... ok
+test_012_retry_recovery (tests.test_tpi_unit.WorkflowTests.test_012_retry_recovery) ... ok
+test_013_inconsistent_flag (tests.test_tpi_unit.WorkflowTests.test_013_inconsistent_flag) ... ok
+test_014_validator_outage (tests.test_tpi_unit.WorkflowTests.test_014_validator_outage) ... ok
+
+----------------------------------------------------------------------
+Ran 20 tests in 0.377s
+
+OK
+exit 0
+$ python -m coverage report -m
+Name                                   Stmts   Miss  Cover   Missing
+--------------------------------------------------------------------
+backend\__init__.py                        0      0   100%
+backend\auth.py                            7      1    86%   14
+backend\config.py                         12      0   100%
+backend\dashboard.py                     115     57    50%   35-36, 44-46, 54, 59, 78, 83, 91, 103, 108-109, 116, 128-129, 137-148, 170-183, 189-190, 196, 207, 213, 220-239, 246, 251
+backend\dashboard_schemas.py              30      3    90%   117-119
+backend\database\__init__.py               0      0   100%
+backend\database\connection.py           106     66    38%   19-29, 36, 38, 60-66, 80-81, 90-95, 101-109, 115-116, 120-123, 139-149, 155, 164-179, 191-198
+backend\database\dashboard.py             72     45    38%   37-39, 45-48, 52, 77-95, 99-116, 125-127, 137-149, 155-165, 171-180, 184-191, 209-224, 228-229, 238-248, 256-277, 293-303, 307
+backend\database\embedding_worker.py      57     57     0%   20-111
+backend\database\reports.py               81     57    30%   45-86, 96-102, 106-110, 114-122, 128-142, 146-147, 151-152, 158-170, 177-188, 199-204
+backend\main.py                           95     26    73%   50-58, 91, 99, 101, 105, 112, 114, 130-143, 160, 166-169, 194, 200, 209, 218
+backend\schemas.py                        76      5    93%   95, 97, 107, 109, 173
+backend\services\__init__.py               0      0   100%
+backend\services\embeddings.py           142    109    23%   40-43, 120-144, 148-171, 191-212, 217-256, 261-283
+backend\services\matching.py               8      3    62%   19-29
+backend\services\photos.py                61     44    28%   24-53, 57, 61-76, 80-87, 91-96
+backend\services\reports.py              114     68    40%   32-33, 47-48, 65-94, 99-100, 103-114, 117-130, 135-138, 141-152, 157-159, 164, 185-198, 201-202
+backend\workflow\__init__.py               0      0   100%
+backend\workflow\components.py            79     20    75%   53, 56, 63, 75-82, 99-102, 109, 117-120
+backend\workflow\extractor.py            100     68    32%   68-70, 79, 86-87, 95, 103-123, 132-153, 170-177, 190-201, 206-224, 228-234
+backend\workflow\graph.py                 60     21    65%   37, 48, 51-54, 57-58, 61, 101-125, 129, 134-136
+backend\workflow\normalizer.py            36     14    61%   79, 83, 95-97, 103-110, 115-117
+backend\workflow\review.py                17      1    94%   20
+backend\workflow\state.py                  8      0   100%
+backend\workflow\validator.py             25     23     8%   14-67
+--------------------------------------------------------------------
+TOTAL                                   1301    688    47%
+exit 0
+$ python -m coverage json -o <repo>\docs\d4\evidence\unit.json
+Wrote JSON report to <repo>\docs\d4\evidence\unit.json
+exit 0
+unit PASS | exit 0

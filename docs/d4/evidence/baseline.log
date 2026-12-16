@@ -1,0 +1,224 @@
+Lost on Campus / D4 / baseline
+test/d4-test-plan-implementation @ 23f5f694022dfe8f4546c5b7250eafbd59f68fe2
+Source changes: M tests/test_database.py
+?? tests/d4/
+connection.py SHA256 e418b5959ee567c74bda77376200aebea98000c9088d33c59e3fac9fc931f93e
+2026-12-15T18:13:49.118838+00:00 | Python 3.14.11
+python tests/d4/run.py baseline --out <home>\.codex\worktrees\d4-tpi\Lost_on_campus-\docs\d4\evidence
+$ docker context inspect --format {{.Endpoints.docker.Host}}
+npipe:////./pipe/dockerDesktopLinuxEngine
+exit 0
+$ docker ps -aq --filter label=com.docker.compose.project=loc-d4-20a98ff31018
+exit 0
+$ docker network ls -q --filter label=com.docker.compose.project=loc-d4-20a98ff31018
+exit 0
+$ docker volume ls -q --filter label=com.docker.compose.project=loc-d4-20a98ff31018
+exit 0
+pgvector/pgvector:1.0.0-pg18-bookworm@sha256:a4ef0e037c156e06c65a59e5633ef42cb70bf7c4008a48b2d36ebad76aa34784 | tmpfs | localhost only
+$ docker compose -p loc-d4-20a98ff31018 up -d --wait db
+ Network loc-d4-20a98ff31018_default Creating
+ Network loc-d4-20a98ff31018_default Created
+ Container loc-d4-20a98ff31018-db-1 Creating
+ Container loc-d4-20a98ff31018-db-1 Created
+ Container loc-d4-20a98ff31018-db-1 Starting
+ Container loc-d4-20a98ff31018-db-1 Started
+ Container loc-d4-20a98ff31018-db-1 Waiting
+ Container loc-d4-20a98ff31018-db-1 Healthy
+exit 0
+$ docker compose -p loc-d4-20a98ff31018 port db 5432
+127.0.0.1:63700
+exit 0
+$ docker compose -p loc-d4-20a98ff31018 exec -T -e APP_DB_PASSWORD -e WORKER_DB_PASSWORD -e CONTEXT_KEY db sh -c "PGPASSWORD=\"$POSTGRES_PASSWORD\" exec psql -U postgres -d campus \"$@\"" sh -XAtq -v ON_ERROR_STOP=1 -f /migrations/install.psql
+exit 0
+$ docker compose -p loc-d4-20a98ff31018 exec -T -e APP_DB_PASSWORD -e WORKER_DB_PASSWORD -e CONTEXT_KEY db sh -c "PGPASSWORD=\"$POSTGRES_PASSWORD\" exec psql -U postgres -d campus \"$@\"" sh -XAtq -v ON_ERROR_STOP=1 -c "show server_version; select extversion from pg_extension where extname='vector'; select count(*) from campus.users;"
+18.7 (Debian 18.7-1.pgdg12+5)
+1.0.0
+0
+exit 0
+$ docker compose -p loc-d4-20a98ff31018 exec -T -e APP_DB_PASSWORD -e WORKER_DB_PASSWORD -e CONTEXT_KEY db sh -c "PGPASSWORD=\"$POSTGRES_PASSWORD\" exec psql -U postgres -d campus \"$@\"" sh -XAtq -v ON_ERROR_STOP=1 -c "select to_regclass('campus.embedding_states') is not null, to_regprocedure('campus.start_edit(uuid,uuid)') is not null, to_regprocedure('campus.retry_embedding(uuid,uuid)') is not null, to_regprocedure('campus.report_activity(uuid)') is not null;"
+t|t|t|t
+exit 0
+$ python -m tests.d4.suite discover -s tests -v
+test_access (test_database.Database.test_access) ... ok
+test_invalid (test_database.Database.test_invalid) ... ok
+test_permanent_provider_failure (test_database.Database.test_permanent_provider_failure) ... ok
+test_review_and_rollback (test_database.Database.test_review_and_rollback) ... ok
+test_workflow (test_database.Database.test_workflow) ... ok
+test_human_approval_passes_only_filtered_text_to_storage (test_embeddings.ApprovalTests.test_human_approval_passes_only_filtered_text_to_storage) ... ok
+test_bad_settings (test_embeddings.ProviderTests.test_bad_settings) ... ok
+test_invalid_vectors_never_reach_storage (test_embeddings.ProviderTests.test_invalid_vectors_never_reach_storage) ... ok
+test_malformed_sdk_response (test_embeddings.ProviderTests.test_malformed_sdk_response) ... ok
+test_one_request_with_exact_text_and_configuration (test_embeddings.ProviderTests.test_one_request_with_exact_text_and_configuration) ... ok
+test_permanent_provider_details_do_not_escape_the_adapter (test_embeddings.ProviderTests.test_permanent_provider_details_do_not_escape_the_adapter) ... ok
+test_provider_errors_are_safe_and_not_retried_in_process (test_embeddings.ProviderTests.test_provider_errors_are_safe_and_not_retried_in_process) ... ok
+test_sdk_connection_and_timeout_errors (test_embeddings.ProviderTests.test_sdk_connection_and_timeout_errors) ... ok
+test_unusable_input_skips_provider (test_embeddings.ProviderTests.test_unusable_input_skips_provider) ... ok
+test_english_and_turkish_personal_data_in_every_field (test_embeddings.TextTests.test_english_and_turkish_personal_data_in_every_field) ... ok
+test_filters_complete_input_before_applying_the_character_limit (test_embeddings.TextTests.test_filters_complete_input_before_applying_the_character_limit) ... ok
+test_fixed_order_and_empty_fields (test_embeddings.TextTests.test_fixed_order_and_empty_fields) ... ok
+test_hyphenated_products_and_model_punctuation_are_preserved (test_embeddings.TextTests.test_hyphenated_products_and_model_punctuation_are_preserved) ... ok
+test_mixed_unicode_numbers_leave_item_details_in_every_field (test_embeddings.TextTests.test_mixed_unicode_numbers_leave_item_details_in_every_field) ... ok
+test_model_suffix_before_a_phone_or_card_is_preserved (test_embeddings.TextTests.test_model_suffix_before_a_phone_or_card_is_preserved) ... ok
+test_multiple_identifiers_are_removed_without_losing_item_details (test_embeddings.TextTests.test_multiple_identifiers_are_removed_without_losing_item_details) ... ok
+test_only_private_or_blank_information_has_no_payload (test_embeddings.TextTests.test_only_private_or_blank_information_has_no_payload) ... ok
+test_preserves_product_names_and_unicode_item_details (test_embeddings.TextTests.test_preserves_product_names_and_unicode_item_details) ... ok
+test_private_values_are_omitted_from_every_input_field (test_embeddings.TextTests.test_private_values_are_omitted_from_every_input_field) ... ok
+test_recognizable_hyphenated_names_are_removed (test_embeddings.TextTests.test_recognizable_hyphenated_names_are_removed) ... ok
+test_unicode_phone_and_card_separators_in_every_field (test_embeddings.TextTests.test_unicode_phone_and_card_separators_in_every_field) ... ok
+test_unknown_or_unusable_description_still_allows_safe_attributes (test_embeddings.TextTests.test_unknown_or_unusable_description_still_allows_safe_attributes) ... ok
+test_commit_before_request_then_finish_the_same_job (test_embeddings.WorkerTests.test_commit_before_request_then_finish_the_same_job) ... ok
+test_expired_claim_discards_response (test_embeddings.WorkerTests.test_expired_claim_discards_response) ... ok
+test_incompatible_dimensions_do_not_claim_a_job (test_embeddings.WorkerTests.test_incompatible_dimensions_do_not_claim_a_job) ... ok
+test_invalid_vector_records_only_permanent_failure (test_embeddings.WorkerTests.test_invalid_vector_records_only_permanent_failure) ... ok
+test_late_response_is_discarded_without_resubmission (test_embeddings.WorkerTests.test_late_response_is_discarded_without_resubmission) ... ok
+test_local_stub_command_needs_no_api_key (test_embeddings.WorkerTests.test_local_stub_command_needs_no_api_key) ... ok
+test_missing_database_support_does_not_expose_job_details (test_embeddings.WorkerTests.test_missing_database_support_does_not_expose_job_details) ... ok
+test_no_claim_commits_without_calling_provider (test_embeddings.WorkerTests.test_no_claim_commits_without_calling_provider) ... ok
+test_permanent_failure_is_recorded_on_the_first_attempt (test_embeddings.WorkerTests.test_permanent_failure_is_recorded_on_the_first_attempt) ... ok
+test_provider_cannot_supply_arbitrary_job_error_text (test_embeddings.WorkerTests.test_provider_cannot_supply_arbitrary_job_error_text) ... ok
+test_stub_command_requires_test_environment (test_embeddings.WorkerTests.test_stub_command_requires_test_environment) ... ok
+test_timeout_records_only_the_code (test_embeddings.WorkerTests.test_timeout_records_only_the_code) ... ok
+test_unexpected_database_error_is_not_swallowed (test_embeddings.WorkerTests.test_unexpected_database_error_is_not_swallowed) ... ok
+test_unexpected_provider_details_never_reach_storage (test_embeddings.WorkerTests.test_unexpected_provider_details_never_reach_storage) ... ok
+test_client_disables_sdk_retries_and_uses_bounded_timeout (test_extractor.ClientSetupTests.test_client_disables_sdk_retries_and_uses_bounded_timeout) ... Executing <Task finished name='Task-7' coro=<ClientSetupTests.test_client_disables_sdk_retries_and_uses_bounded_timeout() done, defined at <repo>\tests\test_extractor.py:346> result=None created at B:\Lib\asyncio\runners.py:110> took 0.106 seconds
+ok
+test_extractor_from_env_returns_graph_node (test_extractor.ClientSetupTests.test_extractor_from_env_returns_graph_node) ... ok
+test_missing_api_key_fails_at_startup (test_extractor.ClientSetupTests.test_missing_api_key_fails_at_startup) ... ok
+test_model_defaults_and_override (test_extractor.ClientSetupTests.test_model_defaults_and_override) ... ok
+test_client_is_created_once_and_reused (test_extractor.ContractEntryPointTests.test_client_is_created_once_and_reused) ... ok
+test_contract_wiring_runs_in_the_graph (test_extractor.ContractEntryPointTests.test_contract_wiring_runs_in_the_graph) ... ok
+test_documented_import_has_the_contract_signature (test_extractor.ContractEntryPointTests.test_documented_import_has_the_contract_signature) ... ok
+test_missing_key_returns_unavailable_and_is_not_cached (test_extractor.ContractEntryPointTests.test_missing_key_returns_unavailable_and_is_not_cached) ... ok
+test_no_input_needs_no_client (test_extractor.ContractEntryPointTests.test_no_input_needs_no_client) ... ok
+test_cancellation_propagates (test_extractor.ExtractorFailureTests.test_cancellation_propagates) ... ok
+test_completed_without_parsed_output_is_invalid (test_extractor.ExtractorFailureTests.test_completed_without_parsed_output_is_invalid) ... ok
+test_failed_responses (test_extractor.ExtractorFailureTests.test_failed_responses) ... ok
+test_incomplete_responses (test_extractor.ExtractorFailureTests.test_incomplete_responses) ... ok
+test_refusal_is_refused_and_matches_failure_fixture (test_extractor.ExtractorFailureTests.test_refusal_is_refused_and_matches_failure_fixture) ... ok
+test_refusal_wins_even_if_text_was_parsed (test_extractor.ExtractorFailureTests.test_refusal_wins_even_if_text_was_parsed) ... ok
+test_schema_mismatch_raised_by_sdk_parse_is_invalid (test_extractor.ExtractorFailureTests.test_schema_mismatch_raised_by_sdk_parse_is_invalid) ... ok
+test_sdk_exceptions (test_extractor.ExtractorFailureTests.test_sdk_exceptions) ... ok
+test_unfinished_statuses_are_unavailable (test_extractor.ExtractorFailureTests.test_unfinished_statuses_are_unavailable) ... ok
+test_refusal_is_not_retried (test_extractor.ExtractorGraphTests.test_refusal_is_not_retried) ... ok
+test_timeout_is_retried_then_reopens_draft_for_manual_entry (test_extractor.ExtractorGraphTests.test_timeout_is_retried_then_reopens_draft_for_manual_entry) ... ok
+test_cleared_photo_reaches_client_as_input_image (test_extractor.ExtractorTests.test_cleared_photo_reaches_client_as_input_image) ... ok
+test_extraction_input_rejects_private_fields (test_extractor.ExtractorTests.test_extraction_input_rejects_private_fields) ... ok
+test_no_description_and_no_image_skips_model_call (test_extractor.ExtractorTests.test_no_description_and_no_image_skips_model_call) ... ok
+test_photo_only_evidence_is_sent_without_description (test_extractor.ExtractorTests.test_photo_only_evidence_is_sent_without_description) ... ok
+test_request_uses_structured_outputs_and_bound_settings (test_extractor.ExtractorTests.test_request_uses_structured_outputs_and_bound_settings) ... ok
+test_restricted_photo_payload_has_only_permitted_text (test_extractor.ExtractorTests.test_restricted_photo_payload_has_only_permitted_text) ... ok
+test_success_serializes_to_shared_fixture_for_normalizer (test_extractor.ExtractorTests.test_success_serializes_to_shared_fixture_for_normalizer) ... ok
+test_text_only_headphones_returns_four_attributes_without_image (test_extractor.ExtractorTests.test_text_only_headphones_returns_four_attributes_without_image) ... ok
+test_text_part_wraps_description_as_untrusted_data (test_extractor.ExtractorTests.test_text_part_wraps_description_as_untrusted_data) ... ok
+test_headphones_with_real_model (test_extractor.LiveExtractorTests.test_headphones_with_real_model) ... skipped 'set LOC_LIVE_OPENAI=1 and OPENAI_API_KEY to call the real model'
+test_found_preserves_saved_values_and_intentional_nulls (test_graph.GraphTests.test_found_preserves_saved_values_and_intentional_nulls) ... ok
+test_invalid_inputs_rejected_before_any_node (test_graph.GraphTests.test_invalid_inputs_rejected_before_any_node) ... ok
+test_lost_review_passes_only_the_contract_to_each_node (test_graph.GraphTests.test_lost_review_passes_only_the_contract_to_each_node) ... ok
+test_missing_nodes_cannot_fake_success (test_graph.GraphTests.test_missing_nodes_cannot_fake_success) ... ok
+test_no_evidence_never_sends_original_text (test_graph.GraphTests.test_no_evidence_never_sends_original_text) ... ok
+test_normalizer_failure_discards_suggestions_and_validator_fails_closed (test_graph.GraphTests.test_normalizer_failure_discards_suggestions_and_validator_fails_closed) ... ok
+test_open_circuit_recovers_after_cooldown (test_graph.GraphTests.test_open_circuit_recovers_after_cooldown) ... ok
+test_parallel_invocations_have_independent_state (test_graph.GraphTests.test_parallel_invocations_have_independent_state) ... ok
+test_provider_receives_token_budget (test_graph.GraphTests.test_provider_receives_token_budget) ... ok
+test_recoverable_failure_still_validates_and_retries_same_draft (test_graph.GraphTests.test_recoverable_failure_still_validates_and_retries_same_draft) ... ok
+test_timeout_opens_breaker_but_preserves_manual_validation (test_graph.GraphTests.test_timeout_opens_breaker_but_preserves_manual_validation) ... ok
+test_transient_errors_have_a_bounded_retry_budget (test_graph.GraphTests.test_transient_errors_have_a_bounded_retry_budget) ... ok
+test_unknown_values_and_validation_issues_reach_review (test_graph.GraphTests.test_unknown_values_and_validation_issues_reach_review) ... ok
+test_unsafe_extraction_does_not_control_graph_or_leak_exceptions (test_graph.GraphTests.test_unsafe_extraction_does_not_control_graph_or_leak_exceptions) ... ok
+test_validator_cannot_approve_with_blocking_issues (test_graph.GraphTests.test_validator_cannot_approve_with_blocking_issues) ... ok
+test_empty_result (test_matching.MatchingTests.test_empty_result) ... ok
+test_invalid_or_private_results_are_not_returned (test_matching.MatchingTests.test_invalid_or_private_results_are_not_returned) ... ok
+test_uses_foundation_query_and_preserves_order_and_revisions (test_matching.MatchingTests.test_uses_foundation_query_and_preserves_order_and_revisions) ... ok
+test_approval_to_ranking (test_matching.SearchDatabase.test_approval_to_ranking) ... Cosine >= 0.70, cap 20: [('A', 1.0), ('B', 0.8)]
+ok
+test_cap_and_tie_break (test_matching.SearchDatabase.test_cap_and_tie_break) ... ok
+test_equal_score_found_item_assigned_to_another_officer_is_excluded (test_matching.SearchDatabase.test_equal_score_found_item_assigned_to_another_officer_is_excluded) ... ok
+test_expired_fifth_claim_exhausts_without_another_provider_call (test_matching.SearchDatabase.test_expired_fifth_claim_exhausts_without_another_provider_call) ... ok
+test_inclusive_threshold_and_failed_replacement (test_matching.SearchDatabase.test_inclusive_threshold_and_failed_replacement) ... ok
+test_late_response_and_repeated_processing (test_matching.SearchDatabase.test_late_response_and_repeated_processing) ... ok
+test_late_worker_cannot_replace_reclaimed_result (test_matching.SearchDatabase.test_late_worker_cannot_replace_reclaimed_result) ... ok
+test_model_mismatch_rolls_back_then_correct_worker_hash_matches (test_matching.SearchDatabase.test_model_mismatch_rolls_back_then_correct_worker_hash_matches) ... ok
+test_only_the_filtered_unicode_payload_is_hashed_and_sent (test_matching.SearchDatabase.test_only_the_filtered_unicode_payload_is_hashed_and_sent) ... ok
+test_overlapping_claims_and_expired_token (test_matching.SearchDatabase.test_overlapping_claims_and_expired_token) ... ok
+test_permanent_provider_failure_is_terminal_after_one_attempt (test_matching.SearchDatabase.test_permanent_provider_failure_is_terminal_after_one_attempt) ... ok
+test_rejection_tracks_both_inputs_and_confirmation_is_final (test_matching.SearchDatabase.test_rejection_tracks_both_inputs_and_confirmation_is_final) ... ok
+test_retry_budget_no_safe_input_and_invalid_vector (test_matching.SearchDatabase.test_retry_budget_no_safe_input_and_invalid_vector) ... ok
+test_transient_provider_failure_can_recover (test_matching.SearchDatabase.test_transient_provider_failure_can_recover) ... ok
+test_extractor_success_fixture (test_normalizer.FixtureHandoffTests.test_extractor_success_fixture) ... ok
+test_unknown_extracted_values_fixture (test_normalizer.FixtureHandoffTests.test_unknown_extracted_values_fixture) ... ok
+test_flags_and_unset_fields_reach_the_review (test_normalizer.GraphHandoffTests.test_flags_and_unset_fields_reach_the_review) ... ok
+test_first_run_matches_expected_result (test_normalizer.HandoffFixtureTests.test_first_run_matches_expected_result) ... ok
+test_fixture_covers_alias_and_unknown_cases (test_normalizer.HandoffFixtureTests.test_fixture_covers_alias_and_unknown_cases) ... ok
+test_fixture_matches_current_vocabulary_version (test_normalizer.HandoffFixtureTests.test_fixture_matches_current_vocabulary_version) ... ok
+test_second_run_is_stable_without_flags (test_normalizer.HandoffFixtureTests.test_second_run_is_stable_without_flags) ... ok
+test_aliases_map_to_canonical_values (test_normalizer.NormalizeItemTests.test_aliases_map_to_canonical_values) ... ok
+test_canonical_values_ignore_case_and_whitespace (test_normalizer.NormalizeItemTests.test_canonical_values_ignore_case_and_whitespace) ... ok
+test_display_text_is_trimmed_but_otherwise_preserved (test_normalizer.NormalizeItemTests.test_display_text_is_trimmed_but_otherwise_preserved) ... ok
+test_display_text_keeps_case_spelling_and_inner_spacing (test_normalizer.NormalizeItemTests.test_display_text_keeps_case_spelling_and_inner_spacing) ... ok
+test_input_is_left_unchanged (test_normalizer.NormalizeItemTests.test_input_is_left_unchanged) ... ok
+test_internal_whitespace_is_collapsed_for_lookup (test_normalizer.NormalizeItemTests.test_internal_whitespace_is_collapsed_for_lookup) ... ok
+test_missing_and_blank_values_become_null_without_flags (test_normalizer.NormalizeItemTests.test_missing_and_blank_values_become_null_without_flags) ... ok
+test_normalizing_twice_is_stable (test_normalizer.NormalizeItemTests.test_normalizing_twice_is_stable) ... ok
+test_unknown_values_are_null_and_flagged_with_the_raw_value (test_normalizer.NormalizeItemTests.test_unknown_values_are_null_and_flagged_with_the_raw_value) ... ok
+test_canonical_choices_are_frozensets_in_lookup_form (test_normalizer.VocabularyTests.test_canonical_choices_are_frozensets_in_lookup_form) ... ok
+test_conflicting_aliases_are_rejected (test_normalizer.VocabularyTests.test_conflicting_aliases_are_rejected) ... ok
+test_every_canonical_value_maps_to_itself (test_normalizer.VocabularyTests.test_every_canonical_value_maps_to_itself) ... ok
+test_version_is_recorded (test_normalizer.VocabularyTests.test_version_is_recorded) ... ok
+test_api_rejects_missing_token_and_caller_controlled_privileges (test_reports.BoundaryTests.test_api_rejects_missing_token_and_caller_controlled_privileges) ... ok
+test_timestamp_returns_a_safe_field_issue (test_reports.BoundaryTests.test_timestamp_returns_a_safe_field_issue) ... ok
+test_broken_clearance_never_falls_back_to_raw_description (test_reports.ReportsTests.test_broken_clearance_never_falls_back_to_raw_description) ... ok
+test_default_app_requires_correction_before_manual_approval (test_reports.ReportsTests.test_default_app_requires_correction_before_manual_approval) ... ok
+test_failure_during_job_insert_rolls_back_and_can_be_retried (test_reports.ReportsTests.test_failure_during_job_insert_rolls_back_and_can_be_retried) ... ok
+test_found_cannot_register_without_finder_then_can_approve (test_reports.ReportsTests.test_found_cannot_register_without_finder_then_can_approve) ... ok
+test_lost_review_save_and_competing_approvals (test_reports.ReportsTests.test_lost_review_save_and_competing_approvals) ... ok
+test_manual_null_survives_retry_and_empty_nodes_block_approval (test_reports.ReportsTests.test_manual_null_survives_retry_and_empty_nodes_block_approval) ... ok
+test_missing_or_invalid_embedding_filter_never_sends_a_raw_description (test_reports.ReportsTests.test_missing_or_invalid_embedding_filter_never_sends_a_raw_description) ... ok
+test_private_media_needs_clearance_and_sensitive_edits_stay_restricted (test_reports.ReportsTests.test_private_media_needs_clearance_and_sensitive_edits_stay_restricted) ... ok
+test_recheck_blocks_an_unavailable_validator_after_review (test_reports.ReportsTests.test_recheck_blocks_an_unavailable_validator_after_review) ... ok
+test_recovery_preserves_committed_draft_and_allows_manual_approval (test_reports.ReportsTests.test_recovery_preserves_committed_draft_and_allows_manual_approval) ... ok
+test_review_response_is_private_and_partial_replacements_are_rejected (test_reports.ReportsTests.test_review_response_is_private_and_partial_replacements_are_rejected) ... ok
+test_same_key_used_by_two_actors_is_isolated (test_reports.ReportsTests.test_same_key_used_by_two_actors_is_isolated) ... ok
+test_unauthorized_reopen_edit_or_approval_never_calls_nodes (test_reports.ReportsTests.test_unauthorized_reopen_edit_or_approval_never_calls_nodes) ... ok
+test_authenticated_openapi (test_tracking.Routes.test_authenticated_openapi) ... ok
+test_found_correction_preserves_private_fields (test_tracking.Tracking.test_found_correction_preserves_private_fields) ... ok
+test_private_photo_and_versioned_classification (test_tracking.Tracking.test_private_photo_and_versioned_classification) ... ok
+test_review_matching_notification_and_collection (test_tracking.Tracking.test_review_matching_notification_and_collection) ... ok
+test_roles_dashboard_correction_and_retry (test_tracking.Tracking.test_roles_dashboard_correction_and_retry) ... ok
+test_all_six_issues_return_together (test_validator.Draft1FixtureTests.test_all_six_issues_return_together) ... skipped 'real Normalizer available'
+test_canonical_choices_and_independent_nulls (test_validator.Draft1FixtureTests.test_canonical_choices_and_independent_nulls) ... skipped 'real Normalizer available'
+test_found_correction_in_graph_and_manual_review (test_validator.Draft1FixtureTests.test_found_correction_in_graph_and_manual_review) ... skipped 'real Normalizer available'
+test_noncanonical_values_are_never_normalized_or_echoed (test_validator.Draft1FixtureTests.test_noncanonical_values_are_never_normalized_or_echoed) ... skipped 'real Normalizer available'
+test_valid_values_and_free_text_are_preserved (test_validator.Draft1FixtureTests.test_valid_values_and_free_text_are_preserved) ... skipped 'real Normalizer available'
+test_api_rejects_bad_time_and_lost_finder_before_validation (test_validator.IntegrationTests.test_api_rejects_bad_time_and_lost_finder_before_validation) ... ok
+test_approval_returns_503_when_vocabulary_is_missing (test_validator.IntegrationTests.test_approval_returns_503_when_vocabulary_is_missing) ... ok
+test_approval_returns_exact_finder_issue_without_database (test_validator.IntegrationTests.test_approval_returns_exact_finder_issue_without_database) ... ok
+test_unavailable_vocabulary_blocks_approval (test_validator.IntegrationTests.test_unavailable_vocabulary_blocks_approval) ... ok
+test_all_six_issues_return_together (test_validator.RealNormalizerTests.test_all_six_issues_return_together) ... ok
+test_canonical_choices_and_independent_nulls (test_validator.RealNormalizerTests.test_canonical_choices_and_independent_nulls) ... ok
+test_found_correction_in_graph_and_manual_review (test_validator.RealNormalizerTests.test_found_correction_in_graph_and_manual_review) ... ok
+test_noncanonical_values_are_never_normalized_or_echoed (test_validator.RealNormalizerTests.test_noncanonical_values_are_never_normalized_or_echoed) ... ok
+test_normalized_extraction_reaches_validator (test_validator.RealNormalizerTests.test_normalized_extraction_reaches_validator) ... ok
+test_real_exports_match_draft1 (test_validator.RealNormalizerTests.test_real_exports_match_draft1) ... ok
+test_valid_values_and_free_text_are_preserved (test_validator.RealNormalizerTests.test_valid_values_and_free_text_are_preserved) ... ok
+test_invalid_time_at_schema_and_unchecked_copy_boundaries (test_validator.ValidatorTests.test_invalid_time_at_schema_and_unchecked_copy_boundaries) ... ok
+test_lost_needs_no_finder_or_attributes (test_validator.ValidatorTests.test_lost_needs_no_finder_or_attributes) ... ok
+test_missing_time_is_required (test_validator.ValidatorTests.test_missing_time_is_required) ... ok
+test_required_text_rejects_missing_empty_and_whitespace (test_validator.ValidatorTests.test_required_text_rejects_missing_empty_and_whitespace) ... ok
+test_utc_and_explicit_offsets_are_valid (test_validator.ValidatorTests.test_utc_and_explicit_offsets_are_valid) ... ok
+test_manual_review_validates_without_provider_configuration (test_workflow_wiring.WorkflowWiringTests.test_manual_review_validates_without_provider_configuration) ... ok
+test_only_cleared_text_reaches_extraction_then_normalization_and_validation (test_workflow_wiring.WorkflowWiringTests.test_only_cleared_text_reaches_extraction_then_normalization_and_validation) ... ok
+
+----------------------------------------------------------------------
+Ran 166 tests in 52.318s
+
+OK (skipped=6)
+exit 0
+$ docker compose -p loc-d4-20a98ff31018 down
+ Container loc-d4-20a98ff31018-db-1 Stopping
+ Container loc-d4-20a98ff31018-db-1 Stopped
+ Container loc-d4-20a98ff31018-db-1 Removing
+ Container loc-d4-20a98ff31018-db-1 Removed
+ Network loc-d4-20a98ff31018_default Removing
+ Network loc-d4-20a98ff31018_default Removed
+exit 0
+baseline PASS | exit 0
