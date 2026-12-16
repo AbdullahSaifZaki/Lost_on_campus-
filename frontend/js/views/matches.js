@@ -122,8 +122,7 @@ export async function matchReview(root, lostId) {
               h("dt", {}, "When"), h("dd", {}, formatDate(lostEditable?.event_at)))),
           h("section", { class: "stack", style: "gap:12px" },
             h("h2", { style: "font-size:18px" }, "Ranked candidates"),
-            list.length ? list : emptyState("No likely matches", "Nothing held by security is similar enough yet. Check again after new items are registered."),
-            h("p", { class: "small muted" }, "Similarity is a ranking aid, not evidence. Confirm only when the details agree."))),
+            list.length ? list : emptyState("No likely matches", "Nothing held by security is similar enough yet. Check again after new items are registered."))),
         current
           ? h("section", { class: "main outline" },
             h("div", { class: "section-head" }, h("h2", {}, "Compare details"),
