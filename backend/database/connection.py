@@ -3,7 +3,7 @@
 import asyncio
 import hmac
 import os
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
 from functools import lru_cache
@@ -18,6 +18,11 @@ from psycopg_pool import AsyncConnectionPool
 # Each FastAPI instance owns its pool. Standalone async callers have no lifespan.
 request_pool: ContextVar[AsyncConnectionPool | None] = ContextVar(
     "request_pool", default=None
+)
+
+
+request_verifier: ContextVar[Callable[[str], str] | None] = ContextVar(
+    "request_verifier", default=None
 )
 
 
@@ -181,7 +186,7 @@ async def async_app_transaction(
 ) -> AsyncIterator[psycopg.AsyncConnection]:
     """Native async transaction with the same signed actor context as app_transaction."""
     # PyJWT's JWKS fetch is synchronous and already has a network timeout.
-    subject = await asyncio.to_thread(_subject, access_token)
+    subject = await asyncio.to_thread(request_verifier.get() or _subject, access_token)
     pool = request_pool.get()
     connection = (
         pool.connection()

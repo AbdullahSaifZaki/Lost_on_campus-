@@ -1,7 +1,7 @@
 """FastAPI composition root for report intake, dashboards and collection."""
 
 import os
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Annotated, cast, get_args
 from urllib.parse import urlsplit
@@ -18,7 +18,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 from backend.auth import Token
 from backend.config import WorkflowSettings
 from backend.dashboard import router
-from backend.database.connection import create_app_pool, request_pool
+from backend.database.connection import create_app_pool, request_pool, request_verifier
 from backend.database.dashboard import Conflict, Missing
 from backend.database.reports import DraftNotFound, StaleReview
 from backend.schemas import (
@@ -157,6 +157,7 @@ def create_app(
     settings: WorkflowSettings | None = None,
     adapters: ReportAdapters | None = None,
     allowed_origins: Sequence[str] | None = None,
+    verify_token: Callable[[str], str] | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -198,7 +199,10 @@ def create_app(
     async def request_context(
         request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
-        with request_pool.set(getattr(request.app.state, "db_pool", None)):
+        with (
+            request_pool.set(getattr(request.app.state, "db_pool", None)),
+            request_verifier.set(verify_token),
+        ):
             response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"

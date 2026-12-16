@@ -212,3 +212,19 @@ label.check { flex-direction: row; flex-wrap: wrap; }
   .table-stack tbody tr:last-child { border-bottom: 0; }
   .table-stack th, .table-stack td { display: block; border: 0; padding: 2px 0; }
 }
+
+/* Shared demo only */
+.page:has(.demo-bar) { padding-top: 16px; }
+.demo-bar, .demo-info, .demo-roles { display: flex; align-items: center; }
+.demo-bar { max-width: 1280px; margin: 0 auto 16px; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.demo-info { flex-wrap: wrap; gap: 6px 14px; font-size: 14px; color: var(--text-2); }
+.demo-info strong { padding: 5px 12px; border-radius: 99px; background: var(--turquoise); color: var(--on-turquoise-2); }
+.demo-roles { background: white; padding: 4px; border-radius: 99px; }
+.demo-roles button { flex: 1 0 auto; padding: 8px 18px; min-height: 44px; border: 0; border-radius: 99px; background: transparent; cursor: pointer; font-size: 14px; font-weight: 750; }
+.demo-roles button:hover { background: var(--grey); }
+.demo-roles button[aria-pressed="true"] { background: var(--navy); color: white; }
+@media (max-width: 840px) {
+  .demo-roles { width: 100%; }
+  .demo-roles button { padding-inline: 6px; }
+  .demo-info { font-size: 13px; }
+}

@@ -1,4 +1,5 @@
 import { api } from "./api.js";
+import { config } from "./config.js";
 import { getProfile, initAuth, isConfigured, signIn, signOut } from "./auth.js";
 import { h, icon, mount } from "./ui.js";
 import { overview } from "./views/overview.js";
@@ -48,6 +49,25 @@ function initials(name) {
   return (parts[0]?.[0] || "?").toUpperCase() + (parts[1]?.[0] || "").toUpperCase();
 }
 
+function demoBar() {
+  const views = [["campus", "Campus user"], ["officer", "Security officer"]];
+  return h("aside", { class: "demo-bar", "aria-label": "Shared demo" },
+    h("div", { class: "demo-info" },
+      h("strong", {}, "Live demo"),
+      h("span", {}, "Shared workspace · Use sample data and photos only")),
+    h("div", { class: "demo-roles", role: "group", "aria-label": "Choose dashboard" },
+      views.map(([view, label]) => {
+        const selected = isOfficer() === (view === "officer");
+        return h("button", {
+          type: "button", "aria-pressed": String(selected),
+          onclick: () => {
+            if (selected) go("#/");
+            else window.location.assign(`?view=${view}#/`);
+          },
+        }, label);
+      })));
+}
+
 function header(active) {
   const officer = isOfficer();
   const nav = NAV[session.account.role].map(([href, label]) =>
@@ -69,7 +89,7 @@ function header(active) {
         initials(session.profile.name)),
       h("a", { href: "#/alerts", class: "round-btn", "aria-label": session.unread ? `Alerts, ${session.unread} unread` : "Alerts" },
         icon("bell"), session.unread ? h("span", { class: "badge-dot" }) : null),
-      h("button", { type: "button", class: "round-btn", "aria-label": "Sign out", title: "Sign out", onclick: () => signOut() },
+      config.demo ? null : h("button", { type: "button", class: "round-btn", "aria-label": "Sign out", title: "Sign out", onclick: () => signOut() },
         icon("user")),
     ),
   );
@@ -94,16 +114,16 @@ export async function render() {
     return;
   }
   const content = h("main", { id: "main", tabindex: "-1", class: "stack", style: "gap: 36px" });
-  mount(root, h("div", { class: "page" }, h("div", { class: "shell" }, header(route[2]), content)));
+  mount(root, h("div", { class: "page" }, config.demo ? demoBar() : null, h("div", { class: "shell" }, header(route[2]), content)));
   try {
     await route[1](content, ...match.slice(1));
   } catch (error) {
     if (token !== renderToken) return;
-    if (error?.status === 401) return signIn();
+    if (!config.demo && error?.status === 401) return signIn();
     const { errorBox } = await import("./ui.js");
     mount(content, errorBox(error, { onRetry: render }));
   }
-  if (token === renderToken) content.focus({ preventScroll: true });
+  if (token === renderToken && token > 1) content.focus({ preventScroll: true });
 }
 
 export async function refreshUnread() {
@@ -129,7 +149,9 @@ function standalone(...children) {
 async function boot() {
   if (!isConfigured()) {
     standalone(h("h1", {}, "Sign-in isn't set up"),
-      h("p", { class: "muted" }, "Add the Auth0 domain, client ID and API audience to frontend/js/config.js."));
+      h("p", { class: "muted" }, config.apiBase === "/api"
+        ? "The server is online. Your administrator needs to configure Auth0 before you can sign in."
+        : "Add the Auth0 domain, client ID and API audience to frontend/js/config.js."));
     return;
   }
   let signedIn;
@@ -152,14 +174,14 @@ async function boot() {
   try {
     [session.account, session.profile, session.options] = await Promise.all([api.me(), getProfile(), api.options()]);
   } catch (error) {
-    if (error?.status === 401) return signIn();
-    standalone(h("h1", {}, error?.status === 403 ? "Your account isn't active" : "We can't load your account"),
-      h("p", { class: "muted" }, error?.status === 403
+    if (!config.demo && error?.status === 401) return signIn();
+    standalone(h("h1", {}, !config.demo && error?.status === 403 ? "Your account isn't active" : "We can't load your account"),
+      h("p", { class: "muted" }, !config.demo && error?.status === 403
         ? "Ask campus security to set up your account, then sign in again."
         : error?.detail || "Please retry."),
       h("div", { class: "row" },
         h("button", { class: "btn btn-dark", type: "button", onclick: () => window.location.reload() }, "Retry"),
-        h("button", { class: "btn btn-ghost", type: "button", onclick: () => signOut() }, "Sign out")));
+        config.demo ? null : h("button", { class: "btn btn-ghost", type: "button", onclick: () => signOut() }, "Sign out")));
     return;
   }
   await refreshUnread();
