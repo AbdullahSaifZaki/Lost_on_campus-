@@ -92,6 +92,30 @@ class Tracking(unittest.TestCase):
             json={k: draft[k] for k in ("editable", "edit_version")},
         )
 
+    def test_pool_reuses_one_connection_without_sharing_identity(self):
+        # Keep the same session across success, rollback, and a change of actor.
+        pool = self.client.app.state.db_pool
+        first = self.call("GET", "/me")
+        self.call("GET", "/me", uuid4().hex, 403)
+        other = self.call("GET", "/me", self.guard)
+        self.assertNotEqual(first["id"], other["id"])
+        self.assertEqual(other["role"], "SECURITY_OFFICER")
+        self.assertEqual(self.call("GET", "/me"), first)
+        self.assertEqual(pool.get_stats()["connections_num"], 1)
+
+    def test_burst_queues_within_database_budget(self):
+        actors = [self.user, self.guard] * 25
+        with ThreadPoolExecutor(max_workers=50) as workers:
+            responses = list(
+                workers.map(lambda actor: self.call("GET", "/me", actor), actors)
+            )
+        self.assertEqual(
+            [r["role"] for r in responses], ["CAMPUS_USER", "SECURITY_OFFICER"] * 25
+        )
+        stats = self.client.app.state.db_pool.get_stats()
+        self.assertLessEqual(stats["connections_num"], 8)
+        self.assertEqual(stats.get("requests_errors", 0), 0)
+
     def test_review_matching_notification_and_collection(self):
         lost, item, reject = self.create(), self.create(True), self.create(True)
         lp, fp = "/reports/" + lost["report_id"], "/reports/" + item["report_id"]

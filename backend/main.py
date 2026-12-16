@@ -18,6 +18,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 from backend.auth import Token
 from backend.config import WorkflowSettings
 from backend.dashboard import router
+from backend.database.connection import create_app_pool, request_pool
 from backend.database.dashboard import Conflict, Missing
 from backend.database.reports import DraftNotFound, StaleReview
 from backend.schemas import (
@@ -160,6 +161,8 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with AsyncExitStack() as stack:
+            if os.getenv("APP_DB_PASSWORD"):
+                app.state.db_pool = await stack.enter_async_context(create_app_pool())
             active_nodes = nodes if nodes is not None else await _default_nodes(stack)
             workflow = ReportWorkflow(active_nodes, settings)
             app.state.reports = Reports(
@@ -192,10 +195,11 @@ def create_app(
         return cast(Reports, api.state.reports)
 
     @api.middleware("http")
-    async def privacy_headers(
+    async def request_context(
         request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
-        response = await call_next(request)
+        with request_pool.set(getattr(request.app.state, "db_pool", None)):
+            response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
