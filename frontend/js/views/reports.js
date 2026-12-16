@@ -95,7 +95,7 @@ export async function reportList(root, history) {
   mount(root,
     h("div", { class: "page-head" },
       h("div", {}, h("h1", {}, officer ? "Found items" : "Your reports"),
-        h("p", {}, officer ? "Items registered by you, by status." : "Every lost item you've reported.")),
+        officer ? null : h("p", {}, "Every lost item you've reported.")),
       h("a", { href: "#/report/new", class: "btn btn-dark" }, officer ? "Register found item" : "Report a lost item")),
     h("section", { class: "outline" },
       h("div", { class: "section-head" },

@@ -119,8 +119,7 @@ export async function newReport(root) {
 
   mount(root,
     h("div", { class: "page-head" },
-      h("div", {}, h("h1", {}, officer ? "Register a found item" : "Report a lost item"),
-        h("p", {}, "Your draft is saved as soon as you continue, so nothing is lost if suggestions fail.")),
+      h("div", {}, h("h1", {}, officer ? "Register a found item" : "Report a lost item")),
       steps(0)),
     h("div", { class: "split" },
       form,
