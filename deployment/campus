@@ -1,0 +1,111 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+umask 077
+mode=production
+envfile=.env.production
+compose=(docker compose -p campus --env-file .env.production -f compose.production.yaml)
+if [[ ${1:-} == demo ]]; then
+  shift
+  mode=demo
+  envfile=.env.demo
+  compose=(docker compose -p campus-demo --env-file .env.demo -f compose.production.yaml -f compose.demo.yaml --profile matching)
+fi
+if [[ ${1:-} == init ]]; then
+  set -C
+  {
+    for name in POSTGRES_PASSWORD APP_DB_PASSWORD WORKER_DB_PASSWORD CONTEXT_KEY; do
+      printf '%s=' "$name"
+      openssl rand -hex 32
+    done
+    printf '%s\n' AUTH0_ISSUER= AUTH0_AUDIENCE= AUTH0_CLIENT_ID= OPENAI_API_KEY= EXTRACTOR_MODEL= BLOB_READ_WRITE_TOKEN=
+  } > "$envfile"
+  exit
+fi
+# This root-owned file contains simple KEY=value assignments only.
+set -a
+source "./$envfile"
+POSTGRES_DB=campus
+if [[ $mode == demo ]]; then POSTGRES_DB=campus_demo; fi
+set +a
+if [[ -n "${OPENAI_API_KEY:-}" ]]; then compose+=(--profile matching); fi
+case "${1:-}" in
+  url)
+    [[ $mode == demo ]] || exit 2
+    address=$("${compose[@]}" --profile quick logs --no-color --tail 100 tunnel 2>&1 |
+      sed -nE 's/.*(https:\/\/[a-z0-9-]+\.trycloudflare\.com).*/\1/p' | tail -1)
+    if [[ -z $address ]]; then
+      echo "No Quick Tunnel address yet" >&2
+      exit 1
+    fi
+    python3 - "$address" <<'PY'
+import json, sys
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+address = sys.argv[1]
+try:
+    with urlopen(address + "/js/config.js", timeout=10) as response:
+        if b"demo: true" not in response.read(4096):
+            raise SystemExit("The tunnel did not reach the demo configuration")
+    for role, expected in (("campus", "CAMPUS_USER"), ("officer", "SECURITY_OFFICER")):
+        request = Request(address + "/api/me", headers={"Authorization": "Bearer demo-" + role})
+        with urlopen(request, timeout=10) as response:
+            if json.load(response)["role"] != expected:
+                raise SystemExit("Unexpected demo account")
+except (URLError, TimeoutError, ValueError, KeyError) as exc:
+    raise SystemExit(f"Demo URL not ready ({exc}). Retry shortly.") from None
+print(address)
+PY
+    ;;
+  account)
+    [[ $mode == production ]] || exit 2
+    if [[ $# != 3 || -z $2 || ( $3 != CAMPUS_USER && $3 != SECURITY_OFFICER ) ]]; then
+      echo "Usage: deployment/campus account 'verified-auth0-subject' CAMPUS_USER|SECURITY_OFFICER" >&2
+      exit 2
+    fi
+    "${compose[@]}" exec -T db sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -X -v ON_ERROR_STOP=1 -U postgres -d campus -v subject="$1" -v app_role="$2"' sh "$2" "$3" <<'SQL'
+SET ROLE loc_admin;
+INSERT INTO campus.users(auth0_sub, role) VALUES (:'subject', :'app_role');
+SQL
+    ;;
+  deploy)
+    if [[ $mode == production ]]; then
+      install -d -o 10001 -g 10001 -m 700 media
+      python3 - <<'PY'
+import json, os
+from pathlib import Path
+issuer = os.environ["AUTH0_ISSUER"]
+auth = dict(domain=issuer.removeprefix("https://").rstrip("/"),
+            clientId=os.environ["AUTH0_CLIENT_ID"], audience=os.environ["AUTH0_AUDIENCE"])
+if any(auth.values()) and (not all(auth.values()) or not issuer.startswith("https://")
+                           or not issuer.endswith("/") or "/" in auth["domain"]):
+    raise SystemExit("Set the issuer (https://domain/), client ID and audience together")
+config = Path("public-config.js")
+config.write_text("export const config = " + json.dumps(dict(apiBase="/api", auth0=auth)) + ";\n")
+config.chmod(0o644)
+PY
+    else
+      install -d -o 10001 -g 10001 -m 700 demo-media
+    fi
+    "${compose[@]}" build api web
+    "${compose[@]}" up -d --wait db
+    admin=("${compose[@]}" exec -T db sh -c 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec psql -X -v ON_ERROR_STOP=1 -U postgres -d "$POSTGRES_DB" "$@"' sh)
+    schema=$("${admin[@]}" -Atc "SELECT to_regnamespace('campus') IS NOT NULL")
+    if [[ $schema == f ]]; then
+      "${compose[@]}" exec -T -e APP_DB_PASSWORD -e WORKER_DB_PASSWORD -e CONTEXT_KEY db sh -c \
+        'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -Xq -v ON_ERROR_STOP=1 -U postgres -d "$POSTGRES_DB" -f /migrations/install.psql'
+    fi
+    "${admin[@]}" -Atc "SELECT 'campus.delete_lost_report(uuid)'::regprocedure,'campus.save_draft_details(uuid,uuid,integer,jsonb)'::regprocedure"
+    if [[ $mode == demo ]]; then
+      "${admin[@]}" < deployment/demo/setup.sql
+    elif [[ -z "${OPENAI_API_KEY:-}" ]]; then
+      "${compose[@]}" --profile matching stop worker
+    fi
+    "${compose[@]}" up -d --wait --wait-timeout 150
+    if [[ $mode == demo && $("${admin[@]}" -Atc "SELECT count(*) FROM campus.reports") == 0 ]]; then
+      "${compose[@]}" exec -T api python -m demo.seed
+    fi
+    ;;
+  *) exec "${compose[@]}" "$@" ;;
+esac

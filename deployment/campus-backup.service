@@ -1,0 +1,11 @@
+[Unit]
+Description=Encrypted Lost on Campus database and application backup
+RequiresMountsFor=/srv/storage
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/opt/lost-on-campus/deployment/backup
+TimeoutStartSec=1h

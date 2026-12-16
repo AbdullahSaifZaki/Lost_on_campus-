@@ -1,0 +1,129 @@
+name: campus
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: local
+    options: {max-size: "10m", max-file: "3"}
+x-runtime: &runtime
+  <<: *common
+  read_only: true
+  tmpfs: ["/tmp:mode=1777,size=128m"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+x-database: &connection
+  DB_HOST: /var/run/postgresql
+  DB_PORT: "5432"
+  POSTGRES_DB: ${POSTGRES_DB:-campus}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+services:
+  db:
+    <<: *common
+    image: pgvector/pgvector:1.0.0-pg18-bookworm@sha256:a4ef0e037c156e06c65a59e5633ef42cb70bf7c4008a48b2d36ebad76aa34784
+    network_mode: none
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-campus}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --auth-local=scram-sha-256
+    command: [postgres, -c, "listen_addresses=", -c, hba_file=/etc/loc_hba.conf, -c, log_parameter_max_length_on_error=0]
+    volumes:
+      - data:/var/lib/postgresql
+      - socket:/var/run/postgresql
+      - ./pg_hba.conf:/etc/loc_hba.conf:ro
+      - ./backend/database/migrations:/migrations:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "${POSTGRES_DB:-campus}"]
+      interval: 5s
+      timeout: 4s
+      retries: 15
+  api:
+    <<: *runtime
+    image: campus-api:local
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile.backend
+    environment:
+      <<: *connection
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?required}
+      CONTEXT_KEY: ${CONTEXT_KEY:?required}
+      AUTH0_ISSUER: ${AUTH0_ISSUER:-}
+      AUTH0_AUDIENCE: ${AUTH0_AUDIENCE:-}
+      EXTRACTOR_MODEL: ${EXTRACTOR_MODEL:-}
+      PHOTO_ROOT: /data
+      BLOB_READ_WRITE_TOKEN: ${BLOB_READ_WRITE_TOKEN:-}
+    volumes:
+      - socket:/var/run/postgresql:ro
+      - ./media:/data
+    networks: [app]
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import http.client, psycopg
+          from backend.database.connection import _options
+          c = http.client.HTTPConnection("localhost", 8000, timeout=3)
+          c.request("GET", "/me")
+          assert c.getresponse().status == 401
+          with psycopg.connect(**_options(worker=False)) as db:
+              db.execute("select id from reports limit 0")
+      start_period: 25s
+      interval: 20s
+      timeout: 10s
+      retries: 3
+  worker:
+    <<: *runtime
+    image: campus-api:local
+    pull_policy: never
+    profiles: [matching]
+    command: [python, -m, deployment.worker]
+    environment:
+      <<: *connection
+      WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:?required}
+    volumes: ["socket:/var/run/postgresql:ro"]
+    networks: [jobs]
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import os,time; assert time.time() - os.stat('/tmp/worker-ok').st_mtime < 90"]
+      interval: 30s
+      timeout: 4s
+      start_period: 20s
+  web:
+    <<: *runtime
+    image: campus-web:local
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile.frontend
+    volumes:
+      - ./public-config.js:/web/js/config.js:ro
+    networks: [app, edge]
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 15s
+      timeout: 5s
+  tunnel:
+    <<: *runtime
+    profiles: [tunnel]
+    image: cloudflare/cloudflared@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+    command: [tunnel, --no-autoupdate, run, --token-file, /run/secrets/tunnel]
+    secrets: [tunnel]
+    networks: [edge]
+    depends_on:
+      web: {condition: service_healthy}
+volumes:
+  data:
+  socket:
+networks:
+  app:
+  jobs:
+  edge:
+secrets:
+  tunnel:
+    file: ./tunnel.token
