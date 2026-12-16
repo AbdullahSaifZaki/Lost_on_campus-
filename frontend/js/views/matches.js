@@ -7,7 +7,7 @@ export async function matchQueue(root) {
   const lost = await api.reports({ kind: "LOST", status: "PENDING", limit: 100 });
   mount(root,
     h("div", { class: "page-head" }, h("div", {}, h("h1", {}, "Match review"),
-      h("p", {}, "Pending lost reports assigned to you. Compare them with items held by security."))),
+      h("p", {}, "Pending lost reports assigned to you."))),
     h("section", { class: "outline" },
       lost.length
         ? h("div", { class: "table-wrap" }, h("table", { class: "table table-stack" },

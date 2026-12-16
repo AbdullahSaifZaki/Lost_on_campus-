@@ -42,7 +42,7 @@ async function campus(root) {
   ]);
   const nextFound = found[0];
   const nextPending = pending[0];
-  const description = h("textarea", { id: "quick-description", rows: 3, placeholder: "Black backpack with a red keyring, left in the library" });
+  const description = h("textarea", { id: "quick-description", rows: 3 });
 
   mount(root,
     h("div", { class: "split" },
@@ -73,8 +73,7 @@ async function campus(root) {
         h("p", { class: "muted" }, "Describe it in your own words. We'll suggest the details and you approve them before anything is registered."),
         h("label", { class: "field", for: "quick-description" }, "What did you lose?", description),
         h("div", { class: "row-end" },
-          h("button", { class: "btn btn-dark", type: "button", onclick: () => { setPrefill(description.value); go("#/report/new"); } }, "Start report")),
-        h("p", { class: "row small muted", style: "flex-wrap:nowrap;align-items:flex-start" }, icon("lock", 18), "Your contact details are never used for suggestions."))),
+          h("button", { class: "btn btn-dark", type: "button", onclick: () => { setPrefill(description.value); go("#/report/new"); } }, "Start report")))),
     h("div", { class: "split" },
       h("section", { class: "main outline" },
         h("div", { class: "section-head" }, h("h2", {}, "Latest activity"),
