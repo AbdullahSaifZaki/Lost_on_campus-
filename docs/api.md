@@ -1,6 +1,6 @@
 # Lost on Campus API
 
-FastAPI exposes 22 authenticated operations. Open [Swagger UI](http://127.0.0.1:8000/docs) or [OpenAPI JSON](http://127.0.0.1:8000/openapi.json) on the running server for request and response schemas.
+FastAPI exposes 23 authenticated operations. Open [Swagger UI](http://127.0.0.1:8000/docs) or [OpenAPI JSON](http://127.0.0.1:8000/openapi.json) on the running server for request and response schemas.
 
 ## Setup
 
@@ -23,16 +23,20 @@ docker compose up -d --wait db
 )
 ```
 
-For **existing databases through 006**, run only [007_dashboard.sql](../backend/database/migrations/007_dashboard.sql) once as the database administrator. If the database is at 005, apply [006_embedding_provider_permanent.sql](../backend/database/migrations/006_embedding_provider_permanent.sql) first. For a configured native administrator connection use the following command.
+For an existing database, apply only the missing migrations in order as the database administrator. If the database is at 005, start with [006](../backend/database/migrations/006_embedding_provider_permanent.sql) and [007](../backend/database/migrations/007_dashboard.sql). For a database at 007, the following commands install [report deletion](../backend/database/migrations/008_delete_lost_report.sql) and [draft autosave](../backend/database/migrations/009_draft_details.sql) together.
+
+With a configured native administrator connection, run
 
 ```sh
-psql -X -1 -v ON_ERROR_STOP=1 -d campus -f backend/database/migrations/007_dashboard.sql
+psql -X -1 -v ON_ERROR_STOP=1 -d campus \
+  -f backend/database/migrations/008_delete_lost_report.sql \
+  -f backend/database/migrations/009_draft_details.sql
 ```
 
-For Compose use this equivalent command.
+With Compose, run
 
 ```sh
-docker compose exec -T db sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -X -1 -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /migrations/007_dashboard.sql'
+docker compose exec -T db sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -X -1 -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f /migrations/008_delete_lost_report.sql -f /migrations/009_draft_details.sql'
 ```
 
 ### Accounts and assignments
@@ -96,13 +100,16 @@ All IDs are UUIDs. List routes accept `limit` (1–100, default 25) and `offset`
 | `GET /reports/options` | Load the versioned category and color vocabulary. |
 | `GET /reports` | List own losses and assigned cases. Filter by `kind`, `status` or literal search text `q`. |
 | `GET /reports/{report_id}` | Get current status, collection information, approved form and any active draft. |
+| `DELETE /reports/{report_id}` | Remove your own lost draft or pending report from tracking and matching. Returns 204 on success, 404 for missing or ineligible records and 409 if the item was found or returned. |
 | `POST /photos` | Send multipart field `file`. Returns an opaque, uploader-scoped `photo_id` with 201. |
 | `GET /reports/{report_id}/revisions/{revision_id}/photo` | Read authorized image bytes. Use the revision's `photo_available` flag. |
 | `POST /reports/drafts` | Start a report with a fresh UUID `Idempotency-Key` header. Only officers register found items. |
 | `POST /reports/{report_id}/drafts` | Open or resume a correction with `{"approved_revision_id":"…"}`. |
 | `POST /reports/{report_id}/drafts/{revision_id}/review` | Retry processing or reload a review after classification. |
-| `PUT /reports/{report_id}/drafts/{revision_id}` | Save the complete edited form and its current `edit_version`. |
+| `PUT /reports/{report_id}/drafts/{revision_id}` | Save the complete edited form and its current `edit_version`. Pass `?preserve_attributes=true` to save only non-attribute fields and keep the existing attribute choices. |
 | `POST /reports/{report_id}/drafts/{revision_id}/approve` | Explicitly approve the exact saved form and version after human review. |
+
+Deletion is a terminal status change. It removes the assignment and hides the report, its revisions and photos from both dashboards and direct access. The database retains the records for auditing. The server locks the report before checking its status so a confirmed match cannot be deleted.
 
 For example, send this body to `POST /reports/drafts`.
 

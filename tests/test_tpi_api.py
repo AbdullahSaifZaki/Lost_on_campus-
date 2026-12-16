@@ -537,7 +537,7 @@ class CampusAPI(unittest.TestCase):
                     self.check(reply, 401)
                     self.assertEqual(reply.headers["WWW-Authenticate"], "Bearer")
                     responses[method.upper() + " " + template] = reply.status_code
-        self.assertEqual(len(responses), 22)
+        self.assertEqual(len(responses), 23)
         if os.environ.get("D4_MODE") == "api":
             with (Path(os.environ["D4_OUT"]) / "routes.json").open("x", encoding="utf8") as out:
                 json.dump(responses, out, indent=2, sort_keys=True)

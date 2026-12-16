@@ -76,11 +76,19 @@ class CorsMiddlewareTests(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertNotIn("access-control-allow-origin", response.headers)
 
+    def test_delete_report_preflight(self) -> None:
+        with client([FRONTEND]) as http:
+            response = http.options(
+                "/reports/123",
+                headers={"Origin": FRONTEND, "Access-Control-Request-Method": "DELETE"},
+            )
+        self.assertEqual(response.status_code, 200)
+
     def test_disallowed_method_is_refused(self) -> None:
         with client([FRONTEND]) as http:
             response = http.options(
                 "/reports/drafts",
-                headers={"Origin": FRONTEND, "Access-Control-Request-Method": "DELETE"},
+                headers={"Origin": FRONTEND, "Access-Control-Request-Method": "PATCH"},
             )
         self.assertEqual(response.status_code, 400)
 

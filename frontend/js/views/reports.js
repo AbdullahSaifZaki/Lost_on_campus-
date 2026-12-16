@@ -1,4 +1,5 @@
 import { api } from "../api.js";
+import { debounce } from "../debounce.js";
 import { isOfficer } from "../app.js";
 import { emptyState, errorBox, formatDate, h, icon, itemTitle, mount, spinner, statusChip } from "../ui.js";
 
@@ -22,10 +23,16 @@ export async function reportList(root, history) {
   let offset = 0;
   let q = "";
 
-  const results = h("div", { class: "stack" });
+  const results = h("div", { class: "stack", "aria-live": "polite" });
   const more = h("div", { class: "row-end" });
   const tabBar = h("div", { class: "segmented", role: "group", "aria-label": "Filter" });
   const search = h("input", { type: "search", id: "report-search", maxlength: 150, placeholder: officer ? "Search found items" : "Search your reports" });
+
+  let requestNumber = 0;
+  const searchLater = debounce(() => {
+    if (search.isConnected && search.value.trim() !== q) load(true);
+  }, 300);
+  search.addEventListener("input", searchLater);
 
   function drawTabs() {
     mount(tabBar, tabs.map((t) => h("button", {
@@ -53,14 +60,18 @@ export async function reportList(root, history) {
 
   let shown = [];
   async function load(reset) {
+    const request = ++requestNumber;
+    mount(more);
     if (reset) {
+      searchLater.cancel();
+      q = search.value.trim();
       offset = 0;
       shown = [];
       mount(results, spinner());
-      mount(more);
     }
     try {
       const page = await api.reports({ ...tab[2], q: q || undefined, limit: PAGE, offset });
+      if (request !== requestNumber || !root.isConnected) return;
       offset += page.length;
       shown = shown.concat(tab[3] ? page.filter(tab[3]) : page);
       mount(results, shown.length
@@ -75,6 +86,7 @@ export async function reportList(root, history) {
         ? h("button", { type: "button", class: "btn btn-ghost", onclick: () => load(false) }, "Load more")
         : null);
     } catch (error) {
+      if (request !== requestNumber || !root.isConnected) return;
       mount(results, errorBox(error, { onRetry: () => load(true) }));
     }
   }
@@ -88,9 +100,9 @@ export async function reportList(root, history) {
     h("section", { class: "outline" },
       h("div", { class: "section-head" },
         tabBar,
-        h("form", { class: "row", role: "search", onsubmit: (e) => { e.preventDefault(); q = search.value.trim(); load(true); } },
+        h("form", { class: "row", role: "search", onsubmit: (e) => { e.preventDefault(); load(true); } },
           h("label", { class: "sr-only", for: "report-search" }, "Search"),
-          h("div", { class: "field", style: "min-width:min(280px,100%)" }, search),
+          h("div", { class: "field", style: "flex:1 1 240px;min-width:0" }, search),
           h("button", { type: "submit", class: "btn btn-quiet btn-sm", "aria-label": "Search" }, icon("search", 18)))),
       results,
       more));

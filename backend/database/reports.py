@@ -153,7 +153,12 @@ async def read_revision(token: str, report_id: UUID, revision_id: UUID) -> Snaps
 
 
 async def save_review(
-    token: str, report_id: UUID, revision_id: UUID, request: ReviewedDraft
+    token: str,
+    report_id: UUID,
+    revision_id: UUID,
+    request: ReviewedDraft,
+    *,
+    preserve_attributes: bool = False,
 ) -> Snapshot:
     async with async_app_transaction(token) as db:
         current = await _read(db, report_id, revision_id)
@@ -164,7 +169,9 @@ async def save_review(
         ):
             raise StaleReview
         await db.execute(
-            "select save_draft(%s,%s,%s,%s)",
+            "select save_draft_details(%s,%s,%s,%s)"
+            if preserve_attributes
+            else "select save_draft(%s,%s,%s,%s)",
             (report_id, revision_id, request.edit_version, _fields(request.editable)),
         )
         return await _open(db, report_id, revision_id)

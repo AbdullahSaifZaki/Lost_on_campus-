@@ -92,6 +92,35 @@ class Tracking(unittest.TestCase):
             json={k: draft[k] for k in ("editable", "edit_version")},
         )
 
+    def test_delete_only_own_unresolved_loss(self):
+        item = self.create(True)
+        self.call("DELETE", "/reports/" + item["report_id"], self.guard, 404)
+        for approved in (False, True):
+            draft = self.create()
+            path = "/reports/" + draft["report_id"]
+            if approved:
+                self.approve(draft)
+                draft = self.call(
+                    "POST", path + "/drafts",
+                    json={"approved_revision_id": draft["revision_id"]},
+                )
+            self.call("DELETE", path, self.other, 404)
+            self.call("DELETE", path, self.guard, 404)
+            self.call("GET", path, self.guard)
+            self.assertEqual(self.call("DELETE", path, status=204), b"")
+            self.call("DELETE", path, status=404)
+            self.call("GET", path, status=404)
+            self.call("GET", path, self.guard, 404)
+            self.call("GET", path + "/candidates", self.guard, 404)
+            self.call("POST", path + "/drafts/" + draft["revision_id"] + "/review", status=404)
+            self.assertEqual(self.call("GET", "/reports?q=Blue"), [])
+            self.assertEqual(self.call("GET", "/reports?kind=LOST", self.guard), [])
+            self.assertEqual(
+                admin(f"select count(*) from campus.audit_logs where resource_id='{draft['report_id']}' "
+                      "and action='LOST_REPORT_DELETED'"),
+                "1",
+            )
+
     def test_pool_reuses_one_connection_without_sharing_identity(self):
         # Keep the same session across success, rollback, and a change of actor.
         pool = self.client.app.state.db_pool
@@ -196,6 +225,7 @@ class Tracking(unittest.TestCase):
         )
         mine = self.call("GET", lp)
         self.assertEqual(mine["status"], "FOUND")
+        self.call("DELETE", lp, status=409)
         self.assertEqual(mine["collection_location"], "Main entrance")
         self.assertNotIn("Private finder", str(mine))
         self.assertNotIn(item["report_id"], str(mine))
@@ -247,6 +277,7 @@ class Tracking(unittest.TestCase):
             json=dict(handover, handover_location="X"),
         )
         self.assertEqual(self.call("GET", lp)["status"], "RETURNED")
+        self.call("DELETE", lp, status=409)
         self.assertEqual(self.call("GET", fp, self.guard)["custody_location"], "Desk 2")
         self.call(
             "POST",

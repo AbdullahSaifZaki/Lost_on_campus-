@@ -152,10 +152,18 @@ class Reports:
         return review
 
     async def save(
-        self, token: str, report_id: UUID, revision_id: UUID, request: ReviewedDraft
+        self,
+        token: str,
+        report_id: UUID,
+        revision_id: UUID,
+        request: ReviewedDraft,
+        *,
+        preserve_attributes: bool = False,
     ) -> Review:
         _check_fields(request.editable)
-        saved = await store.save_review(token, report_id, revision_id, request)
+        saved = await store.save_review(
+            token, report_id, revision_id, request, preserve_attributes=preserve_attributes
+        )
         return await self.workflow.manual_review(saved.draft)
 
     async def _embedding_text(self, saved: store.Snapshot) -> str | None:

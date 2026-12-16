@@ -156,12 +156,19 @@ Run from the repository root on macOS or Linux with the [native PostgreSQL test 
 PATH="$HOME/.local/share/lost-on-campus/pg/bin:$PATH" .venv/bin/python tests/run_integration.py --browser
 ```
 
+## Search, drafts and deletion
+
+- **Your reports** and **Found items** search 300 ms after typing stops. Press Enter or select the search button for immediate results.
+- **Continue to review** creates the first draft. On the review screen, edits save after 800 ms of inactivity. Wait for **Draft saved** before leaving, or select **Save changes**. Leaving cancels pending timers.
+- Description edits request suggestions after 1,500 ms of inactivity and a successful save. The server still requires permitted evidence and a configured extractor. Suggestions remain subject to human review. Approving a report always requires an explicit action.
+- Under **Your reports**, open a pending lost report or draft, select **Delete report**, then confirm. This removes it from tracking and matching. Found and returned reports stay on file.
+
 ## Notes for contributors
 
 - Render user-entered text with `h()` from `js/ui.js` or `textContent`, never `innerHTML`. Descriptions, locations and finder information are plain text.
 - The review screen follows the review contract in [`docs/component_contracts.md`](../docs/component_contracts.md). It sends the complete editable revision, including nulls. When `requires_save` is true it saves before approving, and it approves the exact saved `edit_version`.
 - A new draft reuses its `Idempotency-Key` only when the submitted data is identical.
 - Error responses show only the API's `detail` text or its field `issues`. The frontend never shows request bodies or provider messages.
-- Save sensitivity settings separately. Classification preserves unsaved item edits in the open form. Use **Save changes** before leaving. Editing previously cleared text can require fresh clearance.
+- Save sensitivity settings separately. Unsaved sensitivity settings pause autosave. Saving the classification resumes pending item edits. Editing previously cleared text can require fresh clearance.
 - Show match decisions only when both approved revisions match the ranking. Enter a public pickup location for each confirmation. Custody locations stay internal.
 - There is no endpoint to block a return. If ownership can't be verified, the officer records nothing and the item stays held by security.

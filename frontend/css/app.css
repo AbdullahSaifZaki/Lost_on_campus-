@@ -66,6 +66,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .split { display: flex; flex-wrap: wrap; gap: 32px; align-items: flex-start; }
 .split > .main { flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 24px; }
 .split > .side { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.stack[hidden], .list[hidden] { display: none; }
 .stack { display: flex; flex-direction: column; gap: 16px; }
 .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .row-end { display: flex; flex-wrap: wrap; gap: 12px; justify-content: flex-end; }
@@ -104,6 +105,11 @@ a.inner { display: flex; justify-content: space-between; align-items: center; ga
 .btn-ghost { background: var(--white); color: var(--navy); }
 .btn-ghost:hover { background: var(--grey); color: var(--navy); }
 .btn-quiet { border-color: var(--field-line); background: var(--white); color: var(--navy); }
+.btn-delete { color: var(--error); border-color: var(--field-line); background: var(--white); }
+.btn-delete:hover { border-color: var(--error); }
+.btn-danger { color: var(--white); border-color: var(--error); background: var(--error); }
+.delete-dialog { width: min(440px, 92vw); border: 0; border-radius: var(--radius-card); padding: 24px; color: var(--text); }
+.delete-dialog::backdrop { background: rgb(13 16 46 / 48%); }
 .btn-sm { min-height: 40px; padding: 0 16px; font-size: 14px; }
 .btn-block { width: 100%; }
 .btn[aria-busy="true"] { opacity: 0.7; cursor: progress; }
@@ -198,6 +204,7 @@ label.check { flex-direction: row; flex-wrap: wrap; }
   .topbar .nav { order: 3; width: 100%; }
   .card, .panel, .outline, .private { padding: 22px; }
   .big-number { font-size: 44px; }
+  .delete-dialog .btn { flex: 1 0 auto; }
   .steps li { padding: 8px 12px; }
   .table-stack { min-width: 0; }
   .table-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
