@@ -5,6 +5,7 @@ import hmac
 import os
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
+from contextvars import ContextVar
 from functools import lru_cache
 from typing import Any
 from urllib.parse import urlsplit
@@ -12,6 +13,12 @@ from uuid import UUID
 
 import jwt
 import psycopg
+from psycopg_pool import AsyncConnectionPool
+
+# Each FastAPI instance owns its pool. Standalone async callers have no lifespan.
+request_pool: ContextVar[AsyncConnectionPool | None] = ContextVar(
+    "request_pool", default=None
+)
 
 
 @lru_cache(maxsize=1)
@@ -155,6 +162,19 @@ def _input_signature(
     return _sign(f"input:{xid}:{revision_id}:{edit_version}:{cleared_text}")
 
 
+def create_app_pool() -> AsyncConnectionPool:
+    # The loc_app role allows 30 sessions across all processes. Grow on demand.
+    return AsyncConnectionPool(
+        kwargs=_options(worker=False),
+        min_size=0,
+        max_size=8,
+        max_waiting=128,
+        timeout=5,
+        open=False,
+        check=AsyncConnectionPool.check_connection,
+    )
+
+
 @asynccontextmanager
 async def async_app_transaction(
     access_token: str,
@@ -162,14 +182,17 @@ async def async_app_transaction(
     """Native async transaction with the same signed actor context as app_transaction."""
     # PyJWT's JWKS fetch is synchronous and already has a network timeout.
     subject = await asyncio.to_thread(_subject, access_token)
-    options = _options(worker=False)
-    async with (
-        await psycopg.AsyncConnection.connect(**options) as conn,
-        conn.transaction(),
-    ):
+    pool = request_pool.get()
+    connection = (
+        pool.connection()
+        if pool is not None
+        else await psycopg.AsyncConnection.connect(**_options(worker=False))
+    )
+    # Always start a new transaction. The signed actor settings are transaction-local.
+    async with connection as conn, conn.transaction():
         cursor = await conn.execute("select current_user, pg_current_xact_id()")
         row = await cursor.fetchone()
-        if not row or row[0] != options["user"]:
+        if not row or row[0] != "loc_app":
             raise PermissionError("Unexpected database role")
         await conn.execute(_SET_ACTOR, (subject, _sign(f"{row[1]}:{subject}")))
         cursor = await conn.execute("select campus.actor_id()")

@@ -1,21 +1,24 @@
 """FastAPI composition root for report intake, dashboards and collection."""
 
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Annotated, cast, get_args
+from urllib.parse import urlsplit
 from uuid import UUID
 
 import jwt
 import psycopg
 from fastapi import FastAPI, Header, Request, Response
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import RequestResponseEndpoint
 
 from backend.auth import Token
 from backend.config import WorkflowSettings
 from backend.dashboard import router
+from backend.database.connection import create_app_pool, request_pool
 from backend.database.dashboard import Conflict, Missing
 from backend.database.reports import DraftNotFound, StaleReview
 from backend.schemas import (
@@ -119,15 +122,47 @@ def _error(_: Request, exc: Exception) -> JSONResponse:
     )
 
 
+def cors_origins(value: str | None = None) -> list[str]:
+    """Parse CORS_ORIGINS: comma-separated exact origins, such as a local frontend.
+
+    Unset or blank allows no cross-origin calls, so a same-origin deployment is
+    unchanged. Wildcards, paths and credentials in the URL are rejected because
+    every API call carries a bearer token.
+    """
+    raw = os.getenv("CORS_ORIGINS", "") if value is None else value
+    origins = []
+    for item in raw.split(","):
+        origin = item.strip()
+        if not origin:
+            continue
+        parts = urlsplit(origin)
+        if (
+            parts.scheme not in ("http", "https")
+            or not parts.hostname
+            or "*" in origin
+            or parts.username is not None
+            or parts.password is not None
+            or origin != f"{parts.scheme}://{parts.netloc}"
+        ):
+            raise ValueError(
+                "CORS_ORIGINS must list exact origins such as http://127.0.0.1:5173"
+            )
+        origins.append(origin)
+    return origins
+
+
 def create_app(
     nodes: WorkflowNodes | None = None,
     *,
     settings: WorkflowSettings | None = None,
     adapters: ReportAdapters | None = None,
+    allowed_origins: Sequence[str] | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with AsyncExitStack() as stack:
+            if os.getenv("APP_DB_PASSWORD"):
+                app.state.db_pool = await stack.enter_async_context(create_app_pool())
             active_nodes = nodes if nodes is not None else await _default_nodes(stack)
             workflow = ReportWorkflow(active_nodes, settings)
             app.state.reports = Reports(
@@ -160,10 +195,11 @@ def create_app(
         return cast(Reports, api.state.reports)
 
     @api.middleware("http")
-    async def privacy_headers(
+    async def request_context(
         request: Request, call_next: RequestResponseEndpoint
     ) -> Response:
-        response = await call_next(request)
+        with request_pool.set(getattr(request.app.state, "db_pool", None)):
+            response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         return response
@@ -218,6 +254,19 @@ def create_app(
         return await reports().approve(token, report_id, revision_id, request)
 
     api.include_router(router)
+
+    origins = cors_origins() if allowed_origins is None else list(allowed_origins)
+    if origins:
+        # Added last so it wraps every response, including errors and preflights.
+        # Bearer tokens only: no cookies, so credentials mode stays off.
+        api.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_methods=["GET", "POST", "PUT"],
+            allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+            allow_credentials=False,
+            max_age=600,
+        )
     return api
 
 
