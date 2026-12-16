@@ -61,13 +61,13 @@ RESET ROLE;
 
 ### API and worker
 
-Run the API with only its own credentials. The optional photo integration uses a dedicated private Vercel Blob store. Optional extraction requires both a model choice and an API key. Manual entry and approval work without either integration.
+Run the API with only its own credentials. For private local photos, set `PHOTO_ROOT` to the absolute path of an existing, writable directory outside the web root. Use the physical path without symbolic links (`pwd -P` on macOS or Linux). Use a separate directory per deployment and include it in backups. When unset, the photo adapter uses a private Vercel Blob store with `BLOB_READ_WRITE_TOKEN`. Optional extraction requires both a model choice and an API key. Manual entry and approval work without either integration.
 
 ```sh
 (
   . ./.env
   export DB_HOST DB_PORT POSTGRES_DB APP_DB_PASSWORD CONTEXT_KEY AUTH0_ISSUER AUTH0_AUDIENCE
-  export BLOB_READ_WRITE_TOKEN OPENAI_API_KEY EXTRACTOR_MODEL
+  export PHOTO_ROOT BLOB_READ_WRITE_TOKEN OPENAI_API_KEY EXTRACTOR_MODEL
   unset POSTGRES_PASSWORD WORKER_DB_PASSWORD
   .venv/bin/python -m uvicorn backend.main:app --reload
 )

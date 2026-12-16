@@ -8,3 +8,11 @@ __pycache__/
 *.key
 .DS_Store
 .pytest_cache/
+
+# Local production configuration
+/public-config.js
+/tunnel.token
+
+!deployment/.env.production.example
+/media/
+/demo-media/
