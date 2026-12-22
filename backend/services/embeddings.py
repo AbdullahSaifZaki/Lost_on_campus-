@@ -171,6 +171,17 @@ def _safe_value(value: str | None) -> str | None:
     return safe
 
 
+def permit_description(text: str) -> str | None:
+    """Filter an unclassified description locally before extraction.
+
+    Uses the same prototype filter as ``embedding_text``, with the same limits:
+    it can miss personal information, so use only synthetic or consented,
+    redacted demo data. Returns None when nothing safe remains. Officers still
+    clear or restrict photos; this permits text only.
+    """
+    return _safe_value(text)
+
+
 def embedding_text(description: str | None, attributes: ItemAttributes) -> str | None:
     """Filter locally before limiting the exact payload signed and hashed at approval.
 

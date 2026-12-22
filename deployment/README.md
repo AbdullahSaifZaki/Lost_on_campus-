@@ -42,7 +42,7 @@ For matching, assign a lost report to the appropriate officer as described in th
 ./deployment/campus exec db sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -U postgres -d campus'
 ```
 
-The worker polls for approved reports when `OPENAI_API_KEY` is configured. Extraction also needs `EXTRACTOR_MODEL` and cleared evidence. Use synthetic data for testing. Provider usage can incur costs. The API saves sanitized JPEGs directly under `/opt/lost-on-campus/media/photos`. Only the API mounts this private directory, owned by UID 10001. The encrypted backup includes it. No Blob token is required. Existing Blob installations must copy their original keys and verify the files before changing providers. Deleting a report hides its photo and retains audit history. Monitor disk usage for retained and abandoned files.
+The worker polls for approved reports when `OPENAI_API_KEY` is configured. Extraction also needs `EXTRACTOR_MODEL`. It receives locally filtered descriptions and only officer-cleared photos. Use synthetic data for testing. Provider usage can incur costs. The API saves sanitized JPEGs directly under `/opt/lost-on-campus/media/photos`. Only the API mounts this private directory, owned by UID 10001. The encrypted backup includes it. No Blob token is required. Existing Blob installations must copy their original keys and verify the files before changing providers. Deleting a report hides its photo and retains audit history. Monitor disk usage for retained and abandoned files.
 
 ## Shared dashboard demo
 

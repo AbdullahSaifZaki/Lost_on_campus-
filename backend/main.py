@@ -31,7 +31,7 @@ from backend.schemas import (
     ReviewedDraft,
 )
 from backend.services import photos
-from backend.services.embeddings import embedding_text
+from backend.services.embeddings import embedding_text, permit_description
 from backend.services.reports import (
     AdapterUnavailable,
     InvalidReport,
@@ -170,6 +170,7 @@ def create_app(
                 workflow,
                 adapters
                 or ReportAdapters(
+                    permit_description=permit_description,
                     embedding_text=embedding_text,
                     upload_photo=photos.upload,
                     resolve_photo=photos.resolve,

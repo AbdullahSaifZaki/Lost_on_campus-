@@ -75,7 +75,7 @@ Run the API with only its own credentials. For private local photos, set `PHOTO_
 
 Each API process reuses up to eight PostgreSQL connections. Up to 128 requests can wait for a connection for five seconds. Excess requests receive HTTP 503. Keep the total across processes and replicas below the `loc_app` limit of 30 connections. Three API processes use at most 24. Each transaction checks the database role and binds the current signed identity again.
 
-Each approval queues one job. Run the separate worker once per job, or have a process scheduler invoke it repeatedly. Use only synthetic or consented, redacted demo data. The prototype's [local filter](../backend/services/embeddings.py) can miss personal information. Sensitive revisions skip provider input. Only cleared descriptions and photos are eligible for extraction by default.
+Each approval queues one job. Run the separate worker once per job, or have a process scheduler invoke it repeatedly. Use only synthetic or consented, redacted demo data. The prototype's [local filter](../backend/services/embeddings.py) can miss personal information. Sensitive revisions skip provider input. Extraction receives a description after the same local filter removes contact details, ID numbers and likely names; nothing is sent if no safe text remains. Only officer-cleared photos are eligible for extraction.
 
 ```sh
 (

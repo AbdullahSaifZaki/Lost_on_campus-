@@ -26,10 +26,30 @@ export async function newReport(root) {
   let attempt = null; // { body, key } of the last submission, for safe retries
   let uploaded = null; // { file, photo_id }: original uploads are single-use
 
-  photoInput.addEventListener("change", () => {
+  // Preview the chosen photo locally before anything is uploaded.
+  const preview = h("div", { class: "stack", style: "gap:10px", "aria-live": "polite" });
+  let previewUrl = null;
+  function showPreview() {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = null;
     const file = photoInput.files[0];
     photoName.textContent = file ? file.name : "JPEG, PNG or WebP, up to 10 MB";
-  });
+    if (!file) return mount(preview);
+    if (!PHOTO_TYPES.includes(file.type)) {
+      return mount(preview, h("p", { class: "hint", role: "alert" }, "This file type isn't supported. Use a JPEG, PNG or WebP photo."));
+    }
+    if (file.size > MAX_PHOTO) {
+      return mount(preview, h("p", { class: "hint", role: "alert" }, "The photo is larger than 10 MB."));
+    }
+    previewUrl = URL.createObjectURL(file);
+    mount(preview,
+      h("img", { class: "photo", src: previewUrl, alt: "Preview of the attached photo", style: "align-self:flex-start" }),
+      h("button", { type: "button", class: "btn btn-ghost btn-sm", style: "align-self:flex-start", onclick: () => {
+        photoInput.value = "";
+        showPreview();
+      } }, "Remove photo"));
+  }
+  photoInput.addEventListener("change", showPreview);
 
   const description = h("textarea", { rows: 5, maxlength: 5000, "data-field": "description", required: true,
     placeholder: officer ? "Grey over-ear headphones in a black zip case" : "Black backpack with a red keyring, fox sticker on the front pocket" });
@@ -55,7 +75,8 @@ export async function newReport(root) {
         h("label", { class: "drop", for: "photo" },
           h("span", { class: "circle", style: "background: var(--lavender)", "aria-hidden": "true" }, icon("upload")),
           h("span", { style: "flex:1 1 200px" }, h("span", {}, "Add a photo of the item"), photoName),
-          photoInput))),
+          photoInput),
+        preview)),
     officer
       ? h("section", { class: "private" },
         h("h2", { class: "row" }, icon("lock"), "Finder information"),

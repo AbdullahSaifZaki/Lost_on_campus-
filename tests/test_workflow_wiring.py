@@ -36,7 +36,7 @@ class WorkflowWiringTests(unittest.TestCase):
                 self.assertFalse(review["requires_save"])
                 self.factory.assert_not_called()
 
-    def test_only_cleared_text_reaches_extraction_then_normalization_and_validation(self):
+    def _provider(self):
         provider = self.factory.return_value.__aenter__.return_value
         provider.responses.parse = AsyncMock(
             return_value=SimpleNamespace(
@@ -44,23 +44,67 @@ class WorkflowWiringTests(unittest.TestCase):
                 output_parsed=ExtractionResult.model_validate(fixture("extraction_success")),
             )
         )
+        return provider
+
+    def _use(self, status, description=None):
+        draft = self.snapshot.draft
+        if description is not None:
+            editable = draft.editable.model_copy(update={"description": description})
+            draft = draft.model_copy(update={"editable": editable})
+        saved = Snapshot(draft, status, None, None, None)
+        self.open_draft.return_value = self.read.return_value = saved
+
+    def test_filtered_text_reaches_extraction_then_normalization_and_validation(self):
+        provider = self._provider()
         with (
             patch.dict(os.environ, OPENAI_API_KEY="test-key", EXTRACTOR_MODEL="test-model"),
             TestClient(app) as client,
         ):
-            for status in ("SENSITIVE", "UNCLASSIFIED"):
-                saved = Snapshot(self.snapshot.draft, status, None, None, None)
-                self.open_draft.return_value = self.read.return_value = saved
-                result = client.post(self.path, headers=self.headers).json()
-                self.assertFalse(result["requires_save"])
-                provider.responses.parse.assert_not_awaited()
+            self._use("SENSITIVE")
+            result = client.post(self.path, headers=self.headers).json()
+            self.assertFalse(result["requires_save"])
+            provider.responses.parse.assert_not_awaited()
 
-            self.open_draft.return_value = self.read.return_value = self.snapshot
-            review = client.post(self.path, headers=self.headers).json()
-            provider.responses.parse.assert_awaited_once()
-            self.assertEqual(provider.responses.parse.await_args.kwargs["model"], "test-model")
-            self.assertEqual(review["editable"]["attributes"]["category"], "headphones")
-            self.assertTrue(review["requires_save"])
-            self.assertTrue(review["can_approve"])
-            self.assertIsNone(review["processing_error"])
+            # Campus users cannot classify, so unclassified text is filtered locally.
+            for status in ("UNCLASSIFIED", "CLEARED"):
+                with self.subTest(status=status):
+                    provider.responses.parse.reset_mock()
+                    self._use(status)
+                    review = client.post(self.path, headers=self.headers).json()
+                    provider.responses.parse.assert_awaited_once()
+                    kwargs = provider.responses.parse.await_args.kwargs
+                    self.assertEqual(kwargs["model"], "test-model")
+                    self.assertIn("cracked hinge", repr(kwargs["input"]))
+                    self.assertEqual(review["editable"]["attributes"]["category"], "headphones")
+                    self.assertTrue(review["requires_save"])
+                    self.assertTrue(review["can_approve"])
+                    self.assertIsNone(review["processing_error"])
         self.factory.return_value.__aexit__.assert_awaited_once()
+
+    def test_personal_details_are_removed_before_extraction(self):
+        provider = self._provider()
+        with (
+            patch.dict(os.environ, OPENAI_API_KEY="test-key", EXTRACTOR_MODEL="test-model"),
+            TestClient(app) as client,
+        ):
+            self._use(
+                "UNCLASSIFIED",
+                "Black headphones with a cracked hinge, call me at +90 532 123 45 67, "
+                "email ayse.yilmaz@example.com, student id: 21011045",
+            )
+            client.post(self.path, headers=self.headers)
+            sent = repr(provider.responses.parse.await_args.kwargs["input"])
+            self.assertIn("cracked hinge", sent)
+            for private in ("532", "123 45 67", "example.com", "ayse", "21011045"):
+                self.assertNotIn(private, sent)
+
+    def test_nothing_is_sent_when_no_safe_text_remains(self):
+        provider = self._provider()
+        with (
+            patch.dict(os.environ, OPENAI_API_KEY="test-key", EXTRACTOR_MODEL="test-model"),
+            TestClient(app) as client,
+        ):
+            self._use("UNCLASSIFIED", "phone: +90 532 123 45 67")
+            review = client.post(self.path, headers=self.headers).json()
+            provider.responses.parse.assert_not_awaited()
+            self.assertTrue(review["can_approve"])
