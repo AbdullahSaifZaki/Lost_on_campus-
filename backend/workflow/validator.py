@@ -1,5 +1,7 @@
 """Check an editable report for approval without changing the user's values."""
 
+import unicodedata
+
 from backend.schemas import (
     EditableRevision,
     FieldIssue,
@@ -8,13 +10,26 @@ from backend.schemas import (
     parse_event_at,
 )
 
+# Letters and symbols that render as empty space despite their Unicode category.
+_BLANK_CHARACTERS = frozenset("\u115f\u1160\u2800\u3164\uffa0")
+
+
+def _has_visible_text(value: str | None) -> bool:
+    """Ignore whitespace, controls, zero-width formatting and lone combining marks."""
+    return any(
+        not char.isspace()
+        and char not in _BLANK_CHARACTERS
+        and unicodedata.category(char) not in {"Cc", "Cf", "Mn", "Me"}
+        for char in value or ""
+    )
+
 
 def validate_report(editable: EditableRevision) -> ValidationResult:
     """Return all independent field issues, including those from manual edits."""
     issues: list[FieldIssue] = []
 
     def require_text(field: IssueField, value: str | None, message: str) -> None:
-        if not (value or "").strip():
+        if not _has_visible_text(value):
             issues.append(FieldIssue(field=field, code="required", message=message))
 
     require_text("description", editable.description, "Enter a description.")

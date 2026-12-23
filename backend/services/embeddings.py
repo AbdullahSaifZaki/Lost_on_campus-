@@ -69,6 +69,9 @@ _CLAUSE_END = re.compile(r"[,;|\n!?]|\s[-–—]\s|(?<!\b[A-ZÇĞİÖŞÜ])\.(?=
 # NFKC preserves several dash and minus signs. Match them in numeric runs
 # without rewriting punctuation in the item description or model name.
 _DASH = r"\-\u2010-\u2015\u2043\u2212\u2e3a\u2e3b"
+# Punctuation people place between digit groups. This includes clause separators,
+# because clauses are rejoined and would otherwise carry the whole number through.
+_DIGIT_GAP = rf"\s_*~:,;|\u00b7\u2022{_DASH}"
 
 # Match whole values before splitting or shortening the output, including
 # international numbers, grouped card digits and unlabelled document numbers.
@@ -83,10 +86,13 @@ _PRIVATE_VALUE = re.compile(
     r"|\btr\d{2}(?:[ -]?\d){22}\b"
     r"|\b[a-z]{1,5}[-_]?\d{4,}\b"
     r"|(?:\b(?:call(?: me)?|phone(?: number)?|tel|telefon(?: numarası)?)[: ]+)?"
-    # Keep a short model suffix before an international phone or grouped card.
-    rf"(?:(?P<model>(?:(?<=[a-z])|(?<=[a-z][{_DASH}]))\d{{1,3}})\s+"
-    rf"(?=\+|\d{{4}}(?:[\s{_DASH}]*\d{{4}}){{3}}))?"
-    rf"(?:\+\s*)?\(?\d(?:[\s().+{_DASH}]*\d){{5,}}",
+    # Keep a short model suffix, or a short number ending its clause, before a
+    # complete phone or grouped card.
+    rf"(?:(?P<model>(?:(?<=[a-z])|(?<=[a-z][{_DASH}]))\d{{1,3}}(?=\s)"
+    rf"|(?<!\d)\d{{1,3}}(?=\s*[,;|]))[\s,;|]+"
+    rf"(?=\+|\d{{4}}(?:[{_DIGIT_GAP}]*\d{{4}}){{3}}"
+    rf"|\(?\d(?:[\s().+_*~:\u00b7\u2022{_DASH}]*\d){{9,}}))?"
+    rf"(?:\+\s*)?\(?\d(?:[().+{_DIGIT_GAP}]*\d){{5,}}",
     re.IGNORECASE,
 )
 
