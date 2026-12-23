@@ -1,6 +1,6 @@
 """Shared, closed contracts for report intake, component handoffs and review."""
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
@@ -107,7 +107,12 @@ def parse_event_at(value: str | datetime) -> datetime:
         raise ValueError("Expected a date and time with timezone")
     if not isinstance(value, (str, datetime)):
         raise ValueError("Expected a timestamp")  # noqa: TRY004 - Pydantic expects ValueError
-    return _timestamp.validate_python(value)
+    parsed = _timestamp.validate_python(value)
+    try:
+        parsed.astimezone(UTC)  # Stored and read back in UTC, within years 1 to 9999.
+    except OverflowError:
+        raise ValueError("Expected a date within the supported range") from None
+    return parsed
 
 
 class EditableRevision(Contract):
