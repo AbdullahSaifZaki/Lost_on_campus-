@@ -143,10 +143,6 @@ class OfflineTests(unittest.TestCase):
     def test_deployed_worker_does_not_touch_the_queue_without_a_key(self):
         self.assert_deployed_worker_refuses("")
 
-    # KNOWN DEFECT: deployment/worker.py checks the key without strip(), unlike
-    # backend/main.py. Every queued job would then fail as PROVIDER_PERMANENT.
-    # Remove this decorator once it is fixed.
-    @unittest.expectedFailure
     def test_deployed_worker_does_not_touch_the_queue_with_a_blank_key(self):
         self.assert_deployed_worker_refuses("   ")
 
