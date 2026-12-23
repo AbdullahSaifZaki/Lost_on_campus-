@@ -529,6 +529,20 @@ class WorkerTests(unittest.TestCase):
         with self.assertRaises(psycopg.errors.RaiseException):
             worker.process_one(worker._stub, SETTINGS)
 
+    def test_real_worker_requires_a_nonblank_key_before_claiming(self):
+        for env in ({}, {"OPENAI_API_KEY": ""}, {"OPENAI_API_KEY": " \t "}):
+            with (
+                self.subTest(env=env),
+                patch.dict(os.environ, env, clear=True),
+                patch("sys.argv", ["worker", "--once"]),
+                patch("openai.OpenAI") as client,
+            ):
+                with self.assertRaises(SystemExit) as error:
+                    worker.main()
+                self.assertEqual(str(error.exception), "Embedding worker unavailable.")
+                client.assert_not_called()
+                self.assertEqual(self.events, [])
+
     def test_local_stub_command_needs_no_api_key(self):
         with (
             patch.dict(

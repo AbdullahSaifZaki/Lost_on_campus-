@@ -90,6 +90,8 @@ def main() -> None:
     )
     if args.stub and (os.getenv("LOC_DATABASE_TEST") != "1" or not local):
         parser.error("--stub requires an isolated local test database")
+    if not args.stub and not os.getenv("OPENAI_API_KEY", "").strip():
+        raise SystemExit("Embedding worker unavailable.")
 
     try:
         defaults = EmbeddingSettings()
