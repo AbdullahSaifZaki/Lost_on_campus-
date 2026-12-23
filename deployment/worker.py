@@ -12,7 +12,7 @@ from backend.database.embedding_worker import EmbeddingSettings, openai_provider
 def main():
     settings = EmbeddingSettings()
     heartbeat = Path("/tmp/worker-ok")
-    if not os.getenv("OPENAI_API_KEY"):
+    if not os.getenv("OPENAI_API_KEY", "").strip():
         raise SystemExit("Configure the embedding provider before starting the worker.")
     with openai.OpenAI(timeout=settings.timeout, max_retries=0) as client:
         provider = openai_provider(client)
